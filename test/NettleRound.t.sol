@@ -140,7 +140,8 @@ contract NettleRoundTest is NettleFixture {
 
     function test_expire_allPhases() public {
         Nettle.Phase F = Nettle.Phase.Failed;
-        Nettle.Phase R = Nettle.Phase.Refunding;
+        // forced PayingIn / PaymentRevealPending have no pay-ins, so expire goes straight to Unwound (R13)
+        Nettle.Phase R = Nettle.Phase.Unwound;
         // 0 = expect NotExpirable
         Nettle.Phase[12] memory result = [F, F, F, F, Nettle.Phase.Netting, R, R, Nettle.Phase.PayingOut, Nettle.Phase.Refunding, Nettle.Phase.Settled, Nettle.Phase.Unwound, Nettle.Phase.Failed];
         for (uint256 i = 0; i < 12; i++) {
@@ -157,5 +158,22 @@ contract NettleRoundTest is NettleFixture {
                 assertTrue(nettle.phaseOf(r) == Nettle.Phase(i));
             }
         }
+    }
+
+    function test_expire_partialPayIn_refundsThenUnwinds() public {
+        uint64[][] memory m = _demoMatrix();
+        uint256 r = _runToPayingIn(m, false);
+        uint64[3] memory before_;
+        for (uint256 i = 0; i < 3; i++) before_[i] = _balanceOf(i);
+        for (uint256 i = 0; i < 3; i++) nettle.payIn(r, desks[i]);
+        vm.warp(nettle.deadlineOf(r) + 1);
+        nettle.expire(r);
+        assertTrue(nettle.phaseOf(r) == Nettle.Phase.Refunding);
+        for (uint256 i = 0; i < 3; i++) {
+            assertTrue(nettle.phaseOf(r) == Nettle.Phase.Refunding);
+            nettle.refund(r, desks[i]);
+        }
+        assertTrue(nettle.phaseOf(r) == Nettle.Phase.Unwound);
+        for (uint256 i = 0; i < 3; i++) assertEq(_balanceOf(i), before_[i]);
     }
 }

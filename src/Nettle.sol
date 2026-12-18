@@ -54,6 +54,13 @@ contract Nettle is ZamaBscConfig {
         mapping(address => bool) netDone;
         uint256 netsDone;
         euint64 totalNet;
+        mapping(address => bool) paidIn;
+        mapping(address => euint64) sent; // what the pool actually received from each member
+        uint256 paidInCount;
+        mapping(address => bool) paidOut;
+        uint256 paidOutCount;
+        mapping(address => bool) refunded;
+        uint256 refundedCount;
     }
 
     IERC7984 public immutable token;
@@ -77,6 +84,9 @@ contract Nettle is ZamaBscConfig {
     event RowSubmitted(uint256 indexed r, address indexed member, bool isDebtorRow);
     event RowReconciled(uint256 indexed r, address indexed debtor);
     event NetComputed(uint256 indexed r, address indexed member);
+    event PaidIn(uint256 indexed r, address indexed member);
+    event PaidOut(uint256 indexed r, address indexed member);
+    event Refunded(uint256 indexed r, address indexed member);
     event PhaseChanged(uint256 indexed r, Phase phase);
 
     constructor(IERC7984 token_) {
@@ -275,6 +285,81 @@ contract Nettle is ZamaBscConfig {
         return rounds[r].allMatched;
     }
 
+    /// @notice Pull `p`'s net debit (an encrypted 0 for net creditors) into the pool. ERC-7984 moves 0
+    /// instead of reverting on a short balance, so the amount actually received is compared to the
+    /// debit and folded into one "everyone paid" bit; nothing is paid out before that bit is proven.
+    function payIn(uint256 r, address p) external {
+        if (r >= nextRound) revert UnknownRound();
+        Round storage rd = rounds[r];
+        if (rd.phase != Phase.PayingIn) revert WrongPhase(Phase.PayingIn, rd.phase);
+        if (!rd.isMember[p]) revert NotMember();
+        if (rd.paidIn[p]) revert AlreadyDone();
+        rd.paidIn[p] = true;
+        euint64 debit = rd.netDebit[p];
+        FHE.allowTransient(debit, address(token));
+        euint64 got = token.confidentialTransferFrom(p, address(this), debit);
+        FHE.allowThis(got);
+        rd.sent[p] = got;
+        ebool ok = FHE.and(rd.allPaid, FHE.eq(got, debit));
+        FHE.allowThis(ok);
+        rd.allPaid = ok;
+        emit PaidIn(r, p);
+        if (++rd.paidInCount == rd.members.length) {
+            FHE.makePubliclyDecryptable(ok);
+            _setPhase(r, rd, Phase.PaymentRevealPending);
+        }
+    }
+
+    /// @notice Accept the publicly decrypted "everyone paid" bit, proven by the KMS signatures.
+    function finalizePayIn(uint256 r, bool allPaid, bytes calldata decryptionProof) external {
+        if (r >= nextRound) revert UnknownRound();
+        Round storage rd = rounds[r];
+        if (rd.phase != Phase.PaymentRevealPending) revert WrongPhase(Phase.PaymentRevealPending, rd.phase);
+        bytes32[] memory handles = new bytes32[](1);
+        handles[0] = FHE.toBytes32(rd.allPaid);
+        FHE.checkSignatures(handles, abi.encode(allPaid), decryptionProof);
+        _setPhase(r, rd, allPaid ? Phase.PayingOut : _refundOrUnwind(rd));
+    }
+
+    /// @notice Pay `p` its net credit (an encrypted 0 for net debtors).
+    function payOut(uint256 r, address p) external {
+        if (r >= nextRound) revert UnknownRound();
+        Round storage rd = rounds[r];
+        if (rd.phase != Phase.PayingOut) revert WrongPhase(Phase.PayingOut, rd.phase);
+        if (!rd.isMember[p]) revert NotMember();
+        if (rd.paidOut[p]) revert AlreadyDone();
+        rd.paidOut[p] = true;
+        euint64 credit = rd.netCredit[p];
+        FHE.allowTransient(credit, address(token));
+        token.confidentialTransfer(p, credit);
+        emit PaidOut(r, p);
+        if (++rd.paidOutCount == rd.members.length) _setPhase(r, rd, Phase.Settled);
+    }
+
+    /// @notice Return exactly what the pool received from `p`.
+    function refund(uint256 r, address p) external {
+        if (r >= nextRound) revert UnknownRound();
+        Round storage rd = rounds[r];
+        if (rd.phase != Phase.Refunding) revert WrongPhase(Phase.Refunding, rd.phase);
+        if (!rd.paidIn[p]) revert NotMember(); // also covers non-members
+        if (rd.refunded[p]) revert AlreadyDone();
+        rd.refunded[p] = true;
+        euint64 amt = rd.sent[p];
+        FHE.allowTransient(amt, address(token));
+        token.confidentialTransfer(p, amt);
+        emit Refunded(r, p);
+        if (++rd.refundedCount == rd.paidInCount) _setPhase(r, rd, Phase.Unwound);
+    }
+
+    function allPaidOf(uint256 r) external view returns (ebool) {
+        return rounds[r].allPaid;
+    }
+
+    /// @dev Refunding needs at least one paid-in member to refund; otherwise nothing is held.
+    function _refundOrUnwind(Round storage rd) internal view returns (Phase) {
+        return rd.paidInCount == 0 ? Phase.Unwound : Phase.Refunding;
+    }
+
     function expire(uint256 r) external {
         if (r >= nextRound) revert UnknownRound();
         Round storage rd = rounds[r];
@@ -285,7 +370,7 @@ contract Nettle is ZamaBscConfig {
         ) {
             _setPhase(r, rd, Phase.Failed);
         } else if (p == Phase.PayingIn || p == Phase.PaymentRevealPending) {
-            _setPhase(r, rd, Phase.Refunding);
+            _setPhase(r, rd, _refundOrUnwind(rd));
         } else {
             revert NotExpirable();
         }

@@ -39,4 +39,10 @@ contract NettleHarness is Nettle {
         h = rounds[r].totalGross;
         FHE.makePubliclyDecryptable(h);
     }
+
+    /// Test-only: make Nettle's own token balance publicly decryptable and return it.
+    function exposePoolBalance() external returns (euint64 h) {
+        h = token.confidentialBalanceOf(address(this));
+        FHE.makePubliclyDecryptable(h);
+    }
 }

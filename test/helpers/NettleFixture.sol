@@ -132,4 +132,39 @@ abstract contract NettleFixture is TestFhevm {
         m[3][0] = 20_000e6; // D -> A
         m[1][4] = 80_000e6; // B -> E
     }
+
+    function _payInAll(uint256 r) internal {
+        address[] memory ms = nettle.membersOf(r);
+        for (uint256 i = 0; i < ms.length; i++) nettle.payIn(r, ms[i]);
+    }
+
+    function _finalizePayIn(uint256 r) internal {
+        (bool clear, bytes memory proof) = decryptPublicWithSignatures(nettle.allPaidOf(r));
+        nettle.finalizePayIn(r, clear, proof);
+    }
+
+    function _payOutAll(uint256 r) internal {
+        address[] memory ms = nettle.membersOf(r);
+        for (uint256 i = 0; i < ms.length; i++) nettle.payOut(r, ms[i]);
+    }
+
+    function _refundAll(uint256 r) internal {
+        address[] memory ms = nettle.membersOf(r);
+        for (uint256 i = 0; i < ms.length; i++) nettle.refund(r, ms[i]);
+    }
+
+    /// payIn all -> finalize (must be true) -> payOut all.
+    function _settleAll(uint256 r) internal {
+        _payInAll(r);
+        _finalizePayIn(r);
+        _payOutAll(r);
+    }
+
+    function _balanceOf(uint256 i) internal returns (uint64) {
+        return decrypt(token.confidentialBalanceOf(desks[i]), address(token), deskKeys[i]);
+    }
+
+    function _poolBalance() internal returns (uint64) {
+        return decryptPublic(nettle.exposePoolBalance());
+    }
 }
