@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
-import {FHE, ebool} from "@fhevm/solidity/lib/FHE.sol";
+import {FHE, ebool, euint64, externalEuint64} from "@fhevm/solidity/lib/FHE.sol";
 import {ZamaBscConfig} from "@fhevm/solidity/config/ZamaConfig.sol";
 import {IERC7984} from "@openzeppelin/confidential-contracts/interfaces/IERC7984.sol";
 
@@ -38,6 +38,14 @@ contract Nettle is ZamaBscConfig {
         uint256 acceptCount;
         ebool allMatched;
         ebool allPaid;
+        uint256 rowsIn;
+        mapping(address => bool) debtorRowIn;
+        mapping(address => bool) creditorRowIn;
+        mapping(address => mapping(address => euint64)) debtorClaim; // [debtor][creditor]
+        mapping(address => mapping(address => euint64)) creditorClaim; // [debtor][creditor]
+        mapping(address => euint64) owes;
+        mapping(address => euint64) owed;
+        euint64 totalGross;
     }
 
     IERC7984 public immutable token;
@@ -54,9 +62,11 @@ contract Nettle is ZamaBscConfig {
     error DeadlineNotPassed();
     error NotExpirable();
     error UnknownRound();
+    error RowLengthMismatch();
 
     event RoundCreated(uint256 indexed r, address indexed operator, uint256 memberCount, bool publishTotals);
     event Accepted(uint256 indexed r, address indexed member);
+    event RowSubmitted(uint256 indexed r, address indexed member, bool isDebtorRow);
     event PhaseChanged(uint256 indexed r, Phase phase);
 
     constructor(IERC7984 token_) {
@@ -98,6 +108,54 @@ contract Nettle is ZamaBscConfig {
         rd.acceptCount++;
         emit Accepted(r, msg.sender);
         if (rd.acceptCount == rd.members.length) _setPhase(r, rd, Phase.Submitting);
+    }
+
+    /// @notice Submit one full row (zeros included), one entry per member in member order.
+    /// Debtor row: what I owe each member. Creditor row: what each member owes me.
+    function submitRow(uint256 r, externalEuint64[] calldata encs, bytes calldata proof, bool isDebtorRow)
+        external
+    {
+        Round storage rd = rounds[r];
+        if (!rd.isMember[msg.sender]) revert NotMember();
+        if (rd.phase != Phase.Submitting) revert WrongPhase(Phase.Submitting, rd.phase);
+        uint256 n = rd.members.length;
+        if (encs.length != n) revert RowLengthMismatch();
+        if (isDebtorRow) {
+            if (rd.debtorRowIn[msg.sender]) revert AlreadyDone();
+            rd.debtorRowIn[msg.sender] = true;
+        } else {
+            if (rd.creditorRowIn[msg.sender]) revert AlreadyDone();
+            rd.creditorRowIn[msg.sender] = true;
+        }
+
+        euint64 acc = FHE.asEuint64(0);
+        bool total = isDebtorRow && rd.publishTotals;
+        euint64 gross = total ? rd.totalGross : euint64.wrap(0);
+        if (total && !FHE.isInitialized(gross)) gross = FHE.asEuint64(0);
+        for (uint256 j = 0; j < n; j++) {
+            address other = rd.members[j];
+            if (other == msg.sender) continue; // self entry skipped, never decoded
+            euint64 v = FHE.min(FHE.fromExternal(encs[j], proof), MAX_OBLIGATION);
+            FHE.allowThis(v);
+            // acc sums <= n-1 clamped entries <= 7e15 < 2^64: no wrap
+            acc = FHE.add(acc, v);
+            if (isDebtorRow) {
+                rd.debtorClaim[msg.sender][other] = v;
+                // totalGross sums <= n(n-1) clamped entries <= 5.6e16 < 2^64: no wrap
+                if (total) gross = FHE.add(gross, v);
+            } else {
+                rd.creditorClaim[other][msg.sender] = v;
+            }
+        }
+        FHE.allowThis(acc);
+        if (isDebtorRow) rd.owes[msg.sender] = acc;
+        else rd.owed[msg.sender] = acc;
+        if (total) {
+            FHE.allowThis(gross);
+            rd.totalGross = gross;
+        }
+        emit RowSubmitted(r, msg.sender, isDebtorRow);
+        if (++rd.rowsIn == 2 * n) _setPhase(r, rd, Phase.Reconciling);
     }
 
     function expire(uint256 r) external {
