@@ -5,3 +5,4 @@ cache/
 broadcast/*/31337/
 .env
 reference/
+.claude/worktrees/

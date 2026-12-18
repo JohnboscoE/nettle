@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.28;
+
+import {FHE, ebool} from "@fhevm/solidity/lib/FHE.sol";
+import {ZamaBscConfig} from "@fhevm/solidity/config/ZamaConfig.sol";
+import {IERC7984} from "@openzeppelin/confidential-contracts/interfaces/IERC7984.sol";
+
+/// @notice Confidential multilateral netting rounds on fhEVM.
+contract Nettle is ZamaBscConfig {
+    enum Phase {
+        Proposed,
+        Submitting,
+        Reconciling,
+        RevealPending,
+        Netting,
+        PayingIn,
+        PaymentRevealPending,
+        PayingOut,
+        Refunding,
+        Settled,
+        Unwound,
+        Failed
+    }
+
+    uint256 public constant MIN_MEMBERS = 4;
+    uint256 public constant MAX_MEMBERS = 8;
+    uint64 public constant MAX_OBLIGATION = 1e15;
+
+    struct Round {
+        address operator;
+        Phase phase;
+        uint64 deadline;
+        uint32 phaseWindow;
+        bool publishTotals;
+        address[] members;
+        mapping(address => bool) isMember;
+        mapping(address => bool) accepted;
+        uint256 acceptCount;
+        ebool allMatched;
+        ebool allPaid;
+    }
+
+    IERC7984 public immutable token;
+    uint256 internal nextRound;
+    mapping(uint256 => Round) internal rounds;
+
+    error NotMember();
+    error NotOperator();
+    error WrongPhase(Phase expected, Phase actual);
+    error AlreadyDone();
+    error BadMemberCount();
+    error DuplicateMember();
+    error ZeroAddress();
+    error DeadlineNotPassed();
+    error NotExpirable();
+
+    event RoundCreated(uint256 indexed r, address indexed operator, uint256 memberCount, bool publishTotals);
+    event Accepted(uint256 indexed r, address indexed member);
+    event PhaseChanged(uint256 indexed r, Phase phase);
+
+    constructor(IERC7984 token_) {
+        token = token_;
+    }
+
+    function createRound(address[] calldata members, bool publishTotals, uint32 phaseWindow)
+        external
+        returns (uint256 r)
+    {
+        uint256 n = members.length;
+        if (n < MIN_MEMBERS || n > MAX_MEMBERS) revert BadMemberCount();
+        r = nextRound++;
+        Round storage rd = rounds[r];
+        for (uint256 i = 0; i < n; i++) {
+            address m = members[i];
+            if (m == address(0)) revert ZeroAddress();
+            if (rd.isMember[m]) revert DuplicateMember();
+            rd.isMember[m] = true;
+            rd.members.push(m);
+        }
+        rd.operator = msg.sender;
+        rd.publishTotals = publishTotals;
+        rd.phaseWindow = phaseWindow;
+        rd.deadline = uint64(block.timestamp) + phaseWindow;
+        rd.allMatched = FHE.asEbool(true);
+        FHE.allowThis(rd.allMatched);
+        rd.allPaid = FHE.asEbool(true);
+        FHE.allowThis(rd.allPaid);
+        emit RoundCreated(r, msg.sender, n, publishTotals);
+        emit PhaseChanged(r, Phase.Proposed);
+    }
+
+    function accept(uint256 r) external {
+        Round storage rd = rounds[r];
+        if (!rd.isMember[msg.sender]) revert NotMember();
+        if (rd.phase != Phase.Proposed) revert WrongPhase(Phase.Proposed, rd.phase);
+        if (rd.accepted[msg.sender]) revert AlreadyDone();
+        rd.accepted[msg.sender] = true;
+        rd.acceptCount++;
+        emit Accepted(r, msg.sender);
+        if (rd.acceptCount == rd.members.length) _setPhase(r, rd, Phase.Submitting);
+    }
+
+    function expire(uint256 r) external {
+        Round storage rd = rounds[r];
+        if (block.timestamp <= rd.deadline) revert DeadlineNotPassed();
+        Phase p = rd.phase;
+        if (
+            p == Phase.Proposed || p == Phase.Submitting || p == Phase.Reconciling || p == Phase.RevealPending
+        ) {
+            _setPhase(r, rd, Phase.Failed);
+        } else if (p == Phase.PayingIn || p == Phase.PaymentRevealPending) {
+            _setPhase(r, rd, Phase.Refunding);
+        } else {
+            revert NotExpirable();
+        }
+    }
+
+    function phaseOf(uint256 r) external view returns (Phase) {
+        return rounds[r].phase;
+    }
+
+    function membersOf(uint256 r) external view returns (address[] memory) {
+        return rounds[r].members;
+    }
+
+    function deadlineOf(uint256 r) external view returns (uint64) {
+        return rounds[r].deadline;
+    }
+
+    function operatorOf(uint256 r) external view returns (address) {
+        return rounds[r].operator;
+    }
+
+    function _setPhase(uint256 r, Round storage rd, Phase p) internal {
+        rd.phase = p;
+        rd.deadline = uint64(block.timestamp) + rd.phaseWindow;
+        emit PhaseChanged(r, p);
+    }
+}
