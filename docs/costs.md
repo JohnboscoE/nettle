@@ -68,6 +68,30 @@ The depth of `submitRow` binds first.
 **Result: n = 8 passes every limit, so `MAX_MEMBERS` stays 8.** These are local-stack numbers; the chain-97 run below replaces
 them, and Task 9 re-checks with the real functions (their op mix will differ from the probe).
 
+## Real functions (Task 9)
+
+Measured by `forge test --match-contract NettleCost -vv` (`test/NettleCost.t.sol`): `vm.lastCallGas().gasTotalUsed` of one
+top-level call (its own transaction under `isolate = true`), local fhevm-forge stack, `publishTotals = true` (worst case),
+MAX over all members of the round. A gasleft() delta agrees within 0.1%. Local-stack numbers; chain-97 numbers are still
+pending (below). Gas cap per transaction is 16,777,216; 70% is 11,744,051.
+
+| function | n=4 | n=5 | n=8 | n=8 % of cap | budget (1.2 x n=5, scaled by n for O(n)) |
+|---|---|---|---|---|---|
+| `submitRow` | 848,616 | 1,008,839 | 1,501,605 | 9.0% | 1,210,607 x n/5 (n=8: 1,936,971) |
+| `reconcileRow` | 652,369 | 811,351 | 1,288,262 | 7.7% | 973,622 x n/5 (n=8: 1,557,795) |
+| `computeNet` | 510,548 | 510,560 | 510,560 | 3.0% | 612,672 (flat) |
+| `payIn` | 612,621 | 612,621 | 612,621 | 3.7% | 735,146 (flat) |
+| `payOut` | 462,743 | 462,755 | 462,755 | 2.8% | 555,306 (flat) |
+| `finalizeReconciliation` | 26,072 | 26,060 | 26,060 | 0.2% | none (informational) |
+| `finalizePayIn` | 26,060 | 26,072 | 26,060 | 0.2% | none (informational) |
+
+- `submitRow` and `reconcileRow` are O(n) (about 160k gas per extra member for each); `computeNet`, `payIn` and `payOut`
+  do not depend on n. The most expensive call at n=8 is `submitRow` at 1.5M gas, far under the 70% bound, so `MAX_MEMBERS` stays 8.
+- The `finalize*` figures are the contract call only. The local stack verifies KMS signatures with its cleartext host, so real
+  chain figures (signature recovery per KMS signer) will be higher; the chain-97 run replaces them.
+- Against the probe model above (69.1k gas per independent op): `submitRow` at n=5 is 1.01M vs 1.18M predicted, and
+  `reconcileRow` 0.81M vs 0.62M predicted (the real function also does ACL grants per pair).
+
 ## Chain 97
 
 **Pending funded run.** No funded key exists yet. Everything is written and compiles (`forge build`, `npx tsc --noEmit`) but
