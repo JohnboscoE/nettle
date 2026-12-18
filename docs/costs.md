@@ -7,72 +7,89 @@ The local stack deploys the real host contracts (ACL, executor, HCULimit) with l
 
 ## Local (fhevm-forge)
 
-### Gas (gasleft delta around one top-level call = one transaction)
+### Gas (gasleft delta around one top-level call = one transaction, each k on a FRESH `OpProbe` deployment)
+
+Fresh deployments matter: handles are deterministic and storage/ACL entries persist, so reusing one probe makes a later
+`fanAdd(40)` rewrite the slots of an earlier `fanAdd(10)` (non-zero to non-zero, ACL entries already persisted) and reads
+about 40% low. An earlier version of this probe did that (58.9k/op); this is the corrected measurement.
 
 | call | k=1 | k=10 | k=20 | k=40 |
 |---|---|---|---|---|
-| `chainMin(k)` (k sequential enc-enc `min`) | 145,985 | 304,250 | 504,111 | exceeds HCU depth, reverts |
-| `fanAdd(k)` (k independent scalar `add`, each stored + `allowThis`) | 135,359 | 717,234 | not run | 2,431,288 |
+| `chainMin(k)` (k sequential enc-enc `min`) | 141,454 | 321,328 | 521,189 | exceeds HCU depth, reverts |
+| `fanAdd(k)` (k independent scalar `add`, each stored + `allowThis`) | 135,226 | 756,901 | not run | 2,829,155 |
 
-- Chained gas per op (slope k=1..20): about **18,800 gas/op** (the op itself; result stored once at the end).
-- Independent gas per op (slope k=1..40): about **58,900 gas/op**. This includes one SSTORE and one persistent
-  `allowThis` ACL write per result, so it is an upper bound for a plain op and a fair model for `submitRow`, which stores every
-  cell. Fixed overhead per transaction is roughly 120,000 to 125,000 gas.
-- Deviation from the brief: the brief asks for the chain slope at k=40, but `chainMin(40)` exceeds the HCU depth limit
-  (see below), so the chain probe tops out at k=20.
+- Chained gas per op (slope k=1..20): about **20,000 gas/op** (result stored once at the end).
+- Independent gas per op (slope k=1..40, fresh cells): about **69,100 gas/op**, including one fresh SSTORE and one persistent
+  `allowThis` ACL write per result. `submitRow` writes only fresh cells, so this is the right per-op model for it.
+  Fixed per-transaction overhead is about 66,000 gas (fan) to 121,000 gas (chain, which stores a result).
+- Deviation from the brief: `chainMin(40)` exceeds the HCU depth limit (below), so the chain slope uses k=1..20.
 
-### HCU (host meter, `resetHCU()` then one call then `lastHCU()`)
+### HCU (host meter: `resetHCU()`, one call, `lastHCU()`)
 
 | op (euint64 unless noted) | HCU | evidence |
 |---|---|---|
-| enc-enc `min` | 219,000 | `chainMin(1)` total = depth = 219,000 |
-| enc-enc `add` | 162,000 | `chainAdd(10)` = 1,620,000 |
-| scalar `add` | 133,000 | `fanAdd(10)` total 1,330,000, depth 133,000 (independent, depth stays 1 op) |
-| `and` on ebool (chained) | about 37,000 | `chainAnd(10)` total 370,032 incl. one `asEbool` + one `eq` setup |
+| enc-enc `min` | 219,000 | `chainMin(1)` total = depth = 219,000; k=10 gives 2,190,000 |
+| enc-enc `add` | 162,000 | `chainAdd(1)` = 162,000; k=10 gives 1,620,000 |
+| scalar `add` | 133,000 | `fanAdd(10)` total 1,330,000, depth 133,000 |
+| scalar `min` (clamp, first op of `submitRow`'s chain) | 150,000 | `opMinScalar()` |
+| enc-enc `eq` (first op of `reconcileRow`'s chain) | 120,000 | `opEq()` |
+| `and` on ebool, net of `eq` | 25,000 | `chainAnd(1)` = 25,000, `chainAnd(10)` = 250,000 (the `eq` is done in the constructor, not counted) |
+
+An earlier version of this table reported "about 37k per `and`"; that figure wrongly included an unmeasured `eq`.
 
 - **HCU chained ceiling: largest `chainMin(k)` that does not revert = 22** (binary search over [1, 2000], each attempt its own
-  transaction). Consistent with 5,000,000 / 219,000 = 22.8. The binding limit for a chain is the 5M depth, not gas
-  (k=22 costs about 0.6M gas).
-- Chained `add` ceiling by the same arithmetic: floor(5,000,000 / 162,000) = 30 sequential adds.
+  transaction), consistent with 5,000,000 / 219,000 = 22.8. A chain is bound by the 5M depth, not gas.
+- Chained `add` ceiling by the same arithmetic: floor(5,000,000 / 162,000) = 30.
 
 ### Sizing rule and result (MAX_MEMBERS)
 
-Rule: largest n <= 8 such that
-`submitRow` (4(n-1) ops, (n-1) chained adds) and `reconcileRow` (2(n-1) ops, (n-1) chained ands) each stay under 70% of the
-gas cap (11,744,051) and of the HCU depth limit (3,500,000). Total-HCU (14,000,000 at 70% of 20M) is checked too.
+Rule: largest n <= 8 such that `submitRow` and `reconcileRow` each stay under 70% of the gas cap (11,744,051), of the HCU depth
+limit (3,500,000) and of the total HCU limit (14,000,000). Real chain depths (spec 5.2/5.3), per ruling R10:
 
-Estimated at n = 8, using local numbers (**these are local-stack numbers; the chain-97 run below replaces them**):
+- `submitRow`: 4(n-1) ops; depth = scalar min-clamp (150k) + (n-1) x enc-enc add (162k).
+- `reconcileRow`: 2(n-1) ops; depth = `eq` (120k) + (n-1) x `and` (25k). Total HCU taken as (n-1) x (120k + 25k).
+- Gas = 69.1k x ops + 70k fixed (local numbers).
 
-| function | ops | gas (58.9k/op + 125k) | % of gas cap | chained depth HCU | % of 5M depth | total HCU | % of 20M |
+| n | submitRow ops | gas | % cap | depth HCU | % of 5M | total HCU (ops x 162k) | % of 20M |
 |---|---|---|---|---|---|---|---|
-| `submitRow` | 28, 7 chained adds | about 1.77M | 10.5% | 7 x 162k = 1.13M | 22.7% | 28 x 162k = 4.54M | 22.7% |
-| `reconcileRow` | 14, 7 chained ands | about 0.95M | 5.7% | 7 x 37k = 0.26M | 5.2% | 14 x 162k = 2.27M (worst case, all enc-enc add-class) | 11.3% |
+| 4 | 12 | 0.90M | 5.4% | 150k + 3x162k = 636k | 12.7% | 1.94M | 9.7% |
+| 5 | 16 | 1.18M | 7.0% | 150k + 4x162k = 798k | 16.0% | 2.59M | 13.0% |
+| 8 | 28 | 2.00M | 11.9% | 150k + 7x162k = 1,284k | 25.7% | 4.54M | 22.7% |
 
-Largest n each limit would allow (formula, local numbers): gas about 50, depth about 22 (21 chained adds under 3.5M),
-total HCU about 22. All bind far above 8.
+| n | reconcileRow ops | gas | % cap | depth HCU | % of 5M | total HCU | % of 20M |
+|---|---|---|---|---|---|---|---|
+| 4 | 6 | 0.48M | 2.9% | 120k + 3x25k = 195k | 3.9% | 0.44M | 2.2% |
+| 5 | 8 | 0.62M | 3.7% | 120k + 4x25k = 220k | 4.4% | 0.58M | 2.9% |
+| 8 | 14 | 1.04M | 6.2% | 120k + 7x25k = 295k | 5.9% | 1.02M | 5.1% |
 
-**Result: n = 8 passes every limit, so `MAX_MEMBERS` stays 8** (based on local numbers only; to be re-checked against the
-chain-97 numbers below, and again in Task 9 with the real functions, whose op mix will differ from the probe).
+Largest n each limit alone would allow (local numbers): gas about 43, submitRow depth 21 (20 chained adds), total HCU about 22.
+The depth of `submitRow` binds first.
+
+**Result: n = 8 passes every limit, so `MAX_MEMBERS` stays 8.** These are local-stack numbers; the chain-97 run below replaces
+them, and Task 9 re-checks with the real functions (their op mix will differ from the probe).
 
 ## Chain 97
 
 **Pending funded run.** No funded key exists yet. Everything is written and compiles (`forge build`, `npx tsc --noEmit`) but
-nothing has been broadcast. To run (needs a funded `DEPLOYER_PK`; the faucet gives 0.3 tBNB per 24h, so line up a second
-faucet first):
+nothing has been broadcast. Needs a funded `DEPLOYER_PK` (faucet gives 0.3 tBNB per 24h; line up a second faucet first):
 
 ```bash
 export DEPLOYER_PK=0x...            # funded on chain 97
 export BSC_TESTNET_RPC=https://data-seed-prebsc-1-s1.bnbchain.org:8545
 
-# 1. Deploy OpProbe and call chainMin(10), chainMin(40), fanAdd(10), fanAdd(40)
-forge script script/Probe.s.sol --rpc-url $BSC_TESTNET_RPC --broadcast
+# 1. Deploy OpProbe (plus a second fresh one for fanAdd(40)) and make only calls expected to succeed:
+#    chainMin(10), chainMin(20), fanAdd(10), fanAdd(40), opEq, opMinScalar
+forge script script/Probe.s.sol:ProbeScript --rpc-url $BSC_TESTNET_RPC --broadcast
+#    gasUsed per transaction: broadcast/Probe.s.sol/97/run-latest.json (receipts[].gasUsed)
 
-# 2. gasUsed per transaction is in broadcast/Probe.s.sol/97/run-latest.json (receipts[].gasUsed, status)
-#    chainMin(40) is expected to revert (status 0x0) if chain-97 HCU depth matches local (ceiling k=22).
-
-# 3. Relayer round-trip (encrypt 42, store, user-decrypt); PROBE_ADDRESS is the OpProbe printed by step 1
+# 2. Relayer round-trip (encrypt 42, store, user-decrypt); PROBE_ADDRESS = the first OpProbe printed by step 1
 export PROBE_ADDRESS=0x...
 npx tsx scripts/roundtrip.ts        # expected last line: roundtrip ok: 42
+
+# 3. OPTIONAL over-limit demonstration (chainMin(40) is expected to revert on the HCU depth limit).
+#    A normal --broadcast would abort in its pre-flight simulation, so skip simulation and set an explicit gas limit.
+#    Expected (unobserved): a mined tx with status 0; if the node rejects it at estimation, nothing is mined.
+forge script script/Probe.s.sol:ProbeOverLimit --rpc-url $BSC_TESTNET_RPC --broadcast --skip-simulation --gas-limit 12000000
 ```
 
 Table to fill in:
@@ -81,11 +98,14 @@ Table to fill in:
 |---|---|---|
 | deploy `OpProbe` | pending | pending |
 | `chainMin(10)` | pending | pending |
-| `chainMin(40)` | pending | pending |
+| `chainMin(20)` | pending | pending |
 | `fanAdd(10)` | pending | pending |
-| `fanAdd(40)` | pending | pending |
+| `fanAdd(40)` (fresh probe) | pending | pending |
+| `opEq()` | pending | pending |
+| `opMinScalar()` | pending | pending |
+| `chainMin(40)` (over-limit demo) | pending | expected revert |
 
-Then recompute chained gas/op and independent gas/op, and re-run the sizing rule above with the chain-97 values.
+Then recompute chained and independent gas/op and re-run the sizing rule above with the chain-97 values.
 
 ## SDK note
 

@@ -14,15 +14,19 @@ contract OpProbeTest is TestFhevm {
         probe = new OpProbe();
     }
 
+    // Each measurement uses a fresh OpProbe: handles are deterministic and ACL/storage slots persist, so reusing one
+    // probe would turn later calls into non-zero -> non-zero rewrites of already-persisted ACL entries (biased low).
     function _gasChain(uint256 k) internal returns (uint256 g) {
+        OpProbe p = new OpProbe();
         g = gasleft();
-        probe.chainMin(k);
+        p.chainMin(k);
         g -= gasleft();
     }
 
     function _gasFan(uint256 k) internal returns (uint256 g) {
+        OpProbe p = new OpProbe();
         g = gasleft();
-        probe.fanAdd(k);
+        p.fanAdd(k);
         g -= gasleft();
     }
 
@@ -55,20 +59,32 @@ contract OpProbeTest is TestFhevm {
         return (m.transaction, m.maxHandle);
     }
 
-    /// @notice Per-op HCU from the host meter: total HCU and the deepest handle (sequential depth) of one call.
+    function _log(string memory label, bytes memory data) internal returns (uint256 t, uint256 d) {
+        (t, d) = _hcu(data);
+        console2.log(label, t, d);
+    }
+
+    /// @notice Per-op HCU from the host meter: total HCU and deepest handle (sequential depth) of one call.
+    /// Slopes are taken between two k values so one-off setup ops (asEbool, SSTORE-side work) cancel out.
     function test_hcuPerOp() public {
-        (uint256 t1, uint256 d1) = _hcu(abi.encodeCall(OpProbe.chainMin, (1)));
-        (uint256 t10, uint256 d10) = _hcu(abi.encodeCall(OpProbe.chainMin, (10)));
-        (uint256 a10, uint256 ad10) = _hcu(abi.encodeCall(OpProbe.chainAdd, (10)));
-        (uint256 n10, uint256 nd10) = _hcu(abi.encodeCall(OpProbe.chainAnd, (10)));
-        (uint256 f10, uint256 fd10) = _hcu(abi.encodeCall(OpProbe.fanAdd, (10)));
-        console2.log("chainMin k=1  total/depth HCU:", t1, d1);
-        console2.log("chainMin k=10 total/depth HCU:", t10, d10);
-        console2.log("chainAdd k=10 total/depth HCU:", a10, ad10);
-        console2.log("chainAnd k=10 total/depth HCU:", n10, nd10);
-        console2.log("fanAdd   k=10 total/depth HCU:", f10, fd10);
+        (uint256 t1, uint256 d1) = _log("chainMin k=1  total/depth:", abi.encodeCall(OpProbe.chainMin, (1)));
+        (uint256 t10, uint256 d10) = _log("chainMin k=10 total/depth:", abi.encodeCall(OpProbe.chainMin, (10)));
+        _log("chainAdd k=1  total/depth:", abi.encodeCall(OpProbe.chainAdd, (1)));
+        _log("chainAdd k=10 total/depth:", abi.encodeCall(OpProbe.chainAdd, (10)));
+        _log("chainAnd k=1  total/depth:", abi.encodeCall(OpProbe.chainAnd, (1)));
+        _log("chainAnd k=10 total/depth:", abi.encodeCall(OpProbe.chainAnd, (10)));
         assertGt(t10, t1);
         assertGt(d10, d1);
+    }
+
+    function test_hcuFirstOps() public {
+        (uint256 e, uint256 ed) = _log("opEq (enc-enc euint64) total/depth:", abi.encodeCall(OpProbe.opEq, ()));
+        (uint256 m, uint256 md) = _log("opMinScalar (euint64,uint64) total/depth:", abi.encodeCall(OpProbe.opMinScalar, ()));
+        _log("fanAdd k=10 total/depth:", abi.encodeCall(OpProbe.fanAdd, (10)));
+        assertGt(e, 0);
+        assertGt(m, 0);
+        assertEq(ed, e);
+        assertEq(md, m);
     }
 
     function _tryChain(uint256 k) external {
