@@ -83,9 +83,13 @@ export function ParticleField({ stage, onAdvance, onUnsupported }: Props) {
       camera.aspect = w / h;
       const wide = w / h > 1.2;
       camera.fov = wide ? 45 : 52;
+      // On wide screens shift the whole view in screen space so the network sits right of the
+      // headline (no off-axis orbit), instead of moving the group and fighting the camera's lookAt.
+      if (wide) camera.setViewOffset(w, h, -Math.round(w * 0.2), 0, w, h);
+      else camera.clearViewOffset();
       camera.updateProjectionMatrix();
-      group.position.set(wide ? 3.9 : 0, wide ? 0 : -2.4, 0);
-      group.scale.setScalar(wide ? 0.88 : 0.8);
+      group.position.set(0, wide ? 0 : -2.4, 0);
+      group.scale.setScalar(wide ? 0.7 : 0.8);
     };
     resize();
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
