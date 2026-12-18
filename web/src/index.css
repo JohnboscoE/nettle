@@ -1,0 +1,50 @@
+@import "tailwindcss";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+
+@theme {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, monospace;
+  --color-bg: #05070d;
+  --color-fg: #e6ebf5;
+  --color-muted: #8b95a8;
+  --color-hair: rgba(255, 255, 255, 0.08);
+  --color-gross: #f5b14c;
+  --color-net: #5eead4;
+  --color-lock: #fb7185;
+
+  /* Semantic variables the glass sidebar reads */
+  --color-card: #0a0e18;
+  --color-card-foreground: #e6ebf5;
+  --color-foreground: #e6ebf5;
+  --color-primary: #5eead4;
+  --color-primary-foreground: #05070d;
+  --color-ring: #5eead4;
+  --color-border: rgba(255, 255, 255, 0.1);
+  --color-glass-highlight: #ffffff;
+  --color-glass-shadow: #000000;
+}
+
+:root { color-scheme: dark; }
+html { scroll-behavior: smooth; background: var(--color-bg); }
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.glow-bg {
+  position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(60rem 36rem at 55% -6%, rgba(94, 234, 212, 0.07), transparent 70%),
+    radial-gradient(48rem 30rem at 85% 30%, rgba(245, 177, 76, 0.04), transparent 70%),
+    var(--color-bg);
+}
+section[id] { scroll-margin-top: 4.5rem; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+}

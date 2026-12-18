@@ -1,0 +1,137 @@
+import { useState } from "react";
+import { COPY, DESKS, GROSS, MATRIX, NETS, TOTAL_NET } from "@/demo/sample";
+import { formatUsd } from "@/format";
+import { Card, Sample, SectionHead } from "./ui";
+
+const NODES = { A: { x: 150, y: 28 }, B: { x: 270, y: 196 }, C: { x: 30, y: 196 } } as const;
+const EDGES: Array<["A" | "B" | "C", "A" | "B" | "C"]> = [["A", "B"], ["B", "C"], ["C", "A"]];
+
+function CycleDemo() {
+  const [netted, setNetted] = useState(false);
+  const r = 22;
+  return (
+    <Card className="flex flex-col items-center gap-4">
+      <svg viewBox="0 0 300 230" className="w-full max-w-[340px]" role="img"
+        aria-label={netted ? "Three desks, no arrows: nothing moves" : "A owes B 100, B owes C 100, C owes A 100"}>
+        <defs>
+          <marker id="arrow-gross" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0 0 L10 5 L0 10 z" fill="#f5b14c" />
+          </marker>
+        </defs>
+        {EDGES.map(([a, b]) => {
+          const p = NODES[a], q = NODES[b];
+          const dx = q.x - p.x, dy = q.y - p.y, len = Math.hypot(dx, dy);
+          const ux = dx / len, uy = dy / len;
+          const x1 = p.x + ux * (r + 4), y1 = p.y + uy * (r + 4);
+          const x2 = q.x - ux * (r + 8), y2 = q.y - uy * (r + 8);
+          const mx = (x1 + x2) / 2 - uy * 14, my = (y1 + y2) / 2 + ux * 14;
+          return (
+            <g key={a + b} style={{ transition: "opacity 700ms ease", opacity: netted ? 0 : 1 }} data-testid="cycle-arrow">
+              <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#f5b14c" strokeWidth="2" markerEnd="url(#arrow-gross)" />
+              <text x={mx} y={my} fill="#f5b14c" fontSize="12" textAnchor="middle" dominantBaseline="middle"
+                style={{ fontFamily: "var(--font-mono)" }}>$100</text>
+            </g>
+          );
+        })}
+        {(Object.keys(NODES) as Array<keyof typeof NODES>).map((k) => (
+          <g key={k}>
+            <circle cx={NODES[k].x} cy={NODES[k].y} r={r} fill="#0a0e18" stroke={netted ? "#5eead4" : "rgba(255,255,255,0.25)"}
+              style={{ transition: "stroke 700ms ease" }} />
+            <text x={NODES[k].x} y={NODES[k].y} fill="#e6ebf5" fontSize="14" textAnchor="middle" dominantBaseline="central"
+              style={{ fontFamily: "var(--font-mono)" }}>{k}</text>
+          </g>
+        ))}
+        <text x="150" y="130" textAnchor="middle" fill="#5eead4" fontSize="14"
+          style={{ fontFamily: "var(--font-mono)", transition: "opacity 700ms ease 300ms", opacity: netted ? 1 : 0 }}>
+          nothing moves
+        </text>
+      </svg>
+      <button
+        type="button"
+        aria-pressed={netted}
+        onClick={() => setNetted((v) => !v)}
+        className="min-h-11 rounded-full border border-net/40 bg-net/10 px-5 text-sm font-medium text-net transition-colors hover:bg-net/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-net"
+      >
+        {netted ? "Show the debts again" : "Net it"}
+      </button>
+    </Card>
+  );
+}
+
+const k = (n: bigint) => (n === 0n ? "·" : `${n / 1_000_000_000n}k`);
+
+export function HowNetting() {
+  return (
+    <section id="how" aria-labelledby="how-title" className="py-16 sm:py-24">
+      <SectionHead eyebrow="01 · How netting works" title="Cancel the loops, move only the remainder">
+        <p id="how-title" className="sr-only">How netting works</p>
+        <p data-testid="explainer">{COPY.explainer}</p>
+      </SectionHead>
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <CycleDemo />
+        <Card className="space-y-2">
+          <p className="text-[15px] leading-relaxed text-muted">
+            Real books are messier than a clean loop. Five desks, eight obligations, one tangle. The same idea
+            applies: only each desk&apos;s overall balance has to move.
+          </p>
+        </Card>
+      </div>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <Card>
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h3 className="text-sm font-medium text-gross">Gross: who owes whom</h3>
+            <Sample />
+          </div>
+          <div className="overflow-x-auto">
+            <table className="num w-full border-collapse text-center text-[13px]">
+              <caption className="sr-only">Gross obligations, debtor rows to creditor columns, in thousands of dollars</caption>
+              <thead>
+                <tr className="text-muted">
+                  <th scope="col" className="p-1.5 text-left font-normal">owes →</th>
+                  {DESKS.map((d) => <th key={d} scope="col" className="p-1.5 font-normal">{d}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {DESKS.map((a) => (
+                  <tr key={a} className="border-t border-hair">
+                    <th scope="row" className="p-1.5 text-left font-normal text-muted">{a}</th>
+                    {DESKS.map((b) => (
+                      <td key={b} className={MATRIX[a][b] === 0n ? "p-1.5 text-muted/40" : "p-1.5 text-gross"}
+                        aria-label={`${a} owes ${b} ${formatUsd(MATRIX[a][b])}`}>
+                        {k(MATRIX[a][b])}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="num mt-3 text-sm text-gross">gross {formatUsd(GROSS)}</p>
+        </Card>
+
+        <Card>
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h3 className="text-sm font-medium text-net">Net: what actually moves</h3>
+            <Sample />
+          </div>
+          <ul className="num space-y-2 text-[13px]">
+            {DESKS.map((d) => {
+              const n = NETS[d];
+              return (
+                <li key={d} className="flex items-center justify-between border-t border-hair pt-2 first:border-0 first:pt-0">
+                  <span className="text-muted">Desk {d}</span>
+                  <span className="text-net">
+                    {n < 0n ? `owes ${formatUsd(-n)}` : n > 0n ? `owed ${formatUsd(n)}` : "nets to zero"}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="num mt-3 text-sm text-net">moved {formatUsd(TOTAL_NET)}</p>
+        </Card>
+      </div>
+    </section>
+  );
+}
