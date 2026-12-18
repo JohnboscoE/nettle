@@ -1,1 +1,7 @@
 .superpowers/
+node_modules/
+out/
+cache/
+broadcast/*/31337/
+.env
+reference/

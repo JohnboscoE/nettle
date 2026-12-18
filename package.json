@@ -1,0 +1,20 @@
+{
+  "name": "nettle",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Confidential multilateral netting on Zama fhEVM (BSC testnet)",
+  "dependencies": {
+    "@fhevm/solidity": "0.14.9",
+    "@fhevm/forge": "0.14.1",
+    "encrypted-types": "0.0.4",
+    "@openzeppelin/confidential-contracts": "0.5.3",
+    "@openzeppelin/contracts": "5.6.1",
+    "forge-std": "github:foundry-rs/forge-std#v1.11.0"
+  },
+  "devDependencies": {
+    "tsx": "4.23.16",
+    "viem": "2.58.14",
+    "@zama-fhe/relayer-sdk": "0.4.5",
+    "dotenv": "^16.4.5"
+  }
+}
