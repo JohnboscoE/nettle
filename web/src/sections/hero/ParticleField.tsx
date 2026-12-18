@@ -1,0 +1,220 @@
+import { useEffect, useRef } from 'react';
+import * as THREE from 'three';
+import { HOLD_SECONDS, MORPH_SECONDS, STAGE_COUNT, createModel, easeInOut, fillStage, type Stage } from './particles';
+
+interface Props {
+  stage: number;
+  onAdvance: (next: number) => void;
+  onUnsupported: () => void;
+}
+
+function spriteTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.35, 'rgba(255,255,255,0.55)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
+
+export function ParticleField({ stage, onAdvance, onUnsupported }: Props) {
+  const host = useRef<HTMLDivElement>(null);
+  const stageRef = useRef(stage);
+  const advanceRef = useRef(onAdvance);
+  stageRef.current = stage;
+  advanceRef.current = onAdvance;
+
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: 'high-performance' });
+    } catch {
+      onUnsupported();
+      return;
+    }
+    const narrow = window.innerWidth < 768;
+    const N = narrow ? 2500 : 6000;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setClearColor(0x000000, 0);
+    el.appendChild(renderer.domElement);
+    renderer.domElement.style.cssText = 'width:100%;height:100%;display:block';
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+    const group = new THREE.Group();
+    scene.add(group);
+
+    const model = createModel(N);
+    const posA = new Float32Array(N * 3);
+    const colA = new Float32Array(N * 3);
+    const posB = new Float32Array(N * 3);
+    const colB = new Float32Array(N * 3);
+    const geometry = new THREE.BufferGeometry();
+    const posAttr = new THREE.BufferAttribute(new Float32Array(N * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    const colAttr = new THREE.BufferAttribute(new Float32Array(N * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute('position', posAttr);
+    geometry.setAttribute('color', colAttr);
+    const map = spriteTexture();
+    const material = new THREE.PointsMaterial({
+      size: narrow ? 0.13 : 0.11,
+      map,
+      vertexColors: true,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      sizeAttenuation: true,
+    });
+    const points = new THREE.Points(geometry, material);
+    points.frustumCulled = false;
+    group.add(points);
+
+    const resize = () => {
+      const w = Math.max(el.clientWidth, 1);
+      const h = Math.max(el.clientHeight, 1);
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      const wide = w / h > 1.2;
+      camera.fov = wide ? 45 : 52;
+      camera.updateProjectionMatrix();
+      group.position.set(wide ? 2.6 : 0, wide ? 0 : -2.4, 0);
+      group.scale.setScalar(wide ? 1 : 0.8);
+    };
+    resize();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
+    ro?.observe(el);
+
+    const mouse = { x: 0, y: 0, sx: 0, sy: 0 };
+    const onPointer = (e: PointerEvent) => {
+      mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+      mouse.y = (e.clientY / window.innerHeight) * 2 - 1;
+    };
+    window.addEventListener('pointermove', onPointer, { passive: true });
+
+    // morph state
+    let from: Stage = 0;
+    let to: Stage = (stageRef.current % STAGE_COUNT) as Stage;
+    let morphP = to === from ? 1 : 0;
+    let frozen = false;
+    let sinceChange = 0;
+    let simTime = 0;
+
+    let raf = 0;
+    let visible = true;
+    let tabShown = !document.hidden;
+    let last = 0;
+    let running = false;
+
+    const frame = (now: number) => {
+      raf = 0;
+      if (!running) return;
+      const dt = Math.min((now - last) / 1000, 0.1);
+      last = now;
+      simTime += dt;
+
+      const wanted = (stageRef.current % STAGE_COUNT) as Stage;
+      if (wanted !== to) {
+        if (morphP < 1) {
+          posA.set(posAttr.array as Float32Array);
+          colA.set(colAttr.array as Float32Array);
+          frozen = true;
+        } else {
+          from = to;
+          frozen = false;
+        }
+        to = wanted;
+        morphP = 0;
+        sinceChange = 0;
+      } else {
+        sinceChange += dt;
+        if (morphP >= 1 && sinceChange > MORPH_SECONDS + HOLD_SECONDS) advanceRef.current((to + 1) % STAGE_COUNT);
+      }
+      if (morphP < 1) morphP = Math.min(1, morphP + dt / MORPH_SECONDS);
+
+      const pa = posAttr.array as Float32Array;
+      const ca = colAttr.array as Float32Array;
+      fillStage(model, to, simTime, posB, colB);
+      if (morphP < 1) {
+        if (!frozen) fillStage(model, from, simTime, posA, colA);
+        for (let i = 0; i < N; i++) {
+          // per-particle stagger so the morph dissolves rather than slides
+          const e = easeInOut(Math.min(1, Math.max(0, (morphP * 1.35 - model.delay[i] * 0.35))));
+          for (let a = 0; a < 3; a++) {
+            const k = i * 3 + a;
+            pa[k] = posA[k] + (posB[k] - posA[k]) * e;
+            ca[k] = colA[k] + (colB[k] - colA[k]) * e;
+          }
+        }
+        if (morphP >= 1) {
+          from = to;
+          frozen = false;
+        }
+      } else {
+        pa.set(posB);
+        ca.set(colB);
+      }
+      posAttr.needsUpdate = true;
+      colAttr.needsUpdate = true;
+
+      mouse.sx += (mouse.x - mouse.sx) * 0.04;
+      mouse.sy += (mouse.y - mouse.sy) * 0.04;
+      const ang = 0.55 * Math.sin(simTime * 0.12) + mouse.sx * 0.25;
+      const R = 12;
+      camera.position.set(Math.sin(ang) * R, 2.2 - mouse.sy * 1.2, Math.cos(ang) * R);
+      camera.lookAt(group.position.x * 0.6, group.position.y * 0.6, 0);
+      renderer.render(scene, camera);
+      raf = requestAnimationFrame(frame);
+    };
+
+    const sync = () => {
+      const should = visible && tabShown;
+      if (should && !running) {
+        running = true;
+        last = performance.now();
+        raf = requestAnimationFrame(frame);
+      } else if (!should && running) {
+        running = false;
+        if (raf) cancelAnimationFrame(raf);
+        raf = 0;
+      }
+    };
+    const onVis = () => {
+      tabShown = !document.hidden;
+      sync();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    const io =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver((entries) => {
+            visible = entries[entries.length - 1].isIntersecting;
+            sync();
+          })
+        : null;
+    io?.observe(el);
+    sync();
+
+    return () => {
+      running = false;
+      if (raf) cancelAnimationFrame(raf);
+      io?.disconnect();
+      ro?.disconnect();
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('pointermove', onPointer);
+      group.remove(points);
+      geometry.dispose();
+      material.dispose();
+      map.dispose();
+      renderer.dispose();
+      renderer.domElement.remove();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return <div ref={host} className="absolute inset-0" aria-hidden="true" data-testid="particle-field" />;
+}
