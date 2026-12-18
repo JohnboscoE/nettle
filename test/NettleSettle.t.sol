@@ -113,8 +113,10 @@ contract NettleSettleTest is NettleFixture {
         vm.warp(nettle.deadlineOf(r) + 1);
         nettle.expire(r);
         assertEq(uint8(nettle.phaseOf(r)), uint8(Nettle.Phase.Refunding));
-        vm.expectRevert(Nettle.NotMember.selector);
+        vm.expectRevert(Nettle.NotPaidIn.selector);
         nettle.refund(r, desks[2]); // never paid in
+        vm.expectRevert(Nettle.NotPaidIn.selector);
+        nettle.refund(r, desks[7]); // non-member
         for (uint256 i = 0; i < 5; i++) {
             if (i == 2) continue;
             nettle.refund(r, desks[i]);

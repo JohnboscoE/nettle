@@ -18,6 +18,12 @@ contract IsolationHolder is ZamaBscConfig {
         FHE.allowTransient(h, other);
     }
 
+    /// @dev Grants and checks within one call (positive control).
+    function grantAndCheck(address other) external returns (bool) {
+        FHE.allowTransient(h, other);
+        return FHE.isAllowed(h, other);
+    }
+
     function isAllowedFor(address other) external view returns (bool) {
         return FHE.isAllowed(h, other);
     }
@@ -35,6 +41,10 @@ contract IsolationTest is TestFhevm {
     function setUp() public override {
         super.setUp();
         holder = new IsolationHolder();
+    }
+
+    function test_transientAllowIsVisibleWithinSameCall() public {
+        assertTrue(holder.grantAndCheck(other), "allowTransient is a no-op: canary would be vacuous");
     }
 
     function test_transientAllowDoesNotSurviveTopLevelCall() public {

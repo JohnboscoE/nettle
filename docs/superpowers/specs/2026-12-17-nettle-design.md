@@ -134,7 +134,7 @@ Also list: audit scope (ACL set, every `sub`, phase machine), dependence on a pr
 ## 10. Day-1 verification list (also for office hours, 22 Dec)
 
 1. Gas and HCU per FHE op on chain 97 (probe) → sets `MAX_MEMBERS`.
-2. ~~Public-decryption proof API~~ — resolved: `FHE.checkSignatures(bytes32[] handles, bytes abiEncodedCleartexts, bytes proof)` reverts `InvalidKMSSignatures` on failure.
+2. ~~Public-decryption proof API~~ — resolved: `FHE.checkSignatures(bytes32[] handles, bytes abiEncodedCleartexts, bytes proof)` on an invalid proof the call reverts inside the KMS verifier first (`KMSZeroSignature()` for an empty proof, `KMSInvalidSigner(address)` for a wrong signer/cleartext), with `InvalidKMSSignatures()` as the FHE-library fallback.
 3. ~~ERC-7984 ACL~~ — resolved from OZ 0.5.3 source: `confidentialTransferFrom(from,to,euint64)` requires `isAllowed(amount, msg.sender)` and `isOperator(from, msg.sender)`. The token operates on the handle, so Nettle must `allowTransient` it to the token. The returned `transferred` is permanently allowed to `from` and `to` (so Nettle as `to` can use it), and is `select(success, amount, 0)`: confirmed silent-zero.
 4. ~~Foundry FHE mock~~ — resolved: `@fhevm/forge` (§8).
 5. New: OZ ERC-7984 needs solc ^0.8.27; check that `@fhevm/forge` compiles under 0.8.28.

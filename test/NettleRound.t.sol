@@ -84,6 +84,25 @@ contract NettleRoundTest is NettleFixture {
         nettle.expire(r);
     }
 
+    function test_expire_terminalPhaseRevertsNotExpirableBeforeDeadline() public {
+        uint256 r = nettle.createRound(_members(4), false, WINDOW);
+        nettle.forcePhase(r, Nettle.Phase.Settled);
+        assertLe(block.timestamp, nettle.deadlineOf(r));
+        vm.expectRevert(Nettle.NotExpirable.selector);
+        nettle.expire(r);
+        uint256 r2 = nettle.createRound(_members(4), false, WINDOW);
+        nettle.forcePhase(r2, Nettle.Phase.Failed);
+        vm.expectRevert(Nettle.NotExpirable.selector);
+        nettle.expire(r2);
+    }
+
+    function test_roundCount() public {
+        assertEq(nettle.roundCount(), 0);
+        nettle.createRound(_members(4), false, WINDOW);
+        nettle.createRound(_members(4), false, WINDOW);
+        assertEq(nettle.roundCount(), 2);
+    }
+
     function test_expire_proposedFails() public {
         uint256 r = nettle.createRound(_members(4), false, WINDOW);
         vm.warp(nettle.deadlineOf(r) + 1);

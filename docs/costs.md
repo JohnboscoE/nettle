@@ -2,8 +2,9 @@
 
 Numbers come from `forge test --match-contract OpProbe -vv` (fhevm-forge local stack, chain 31337, solc 0.8.28,
 `isolate = true` so every top-level call is its own transaction) against `src/probe/OpProbe.sol`.
-The local stack deploys the real host contracts (ACL, executor, HCULimit) with limits equal to chain 97:
-20,000,000 HCU per transaction and 5,000,000 HCU sequential depth. BSC's separate gas cap is 16,777,216 per transaction.
+The local stack (`@fhevm/forge`) deploys cleartext host variants of the host contracts (see `node_modules/@fhevm/forge/src/_host/ForgeFhevmDeploy.sol`),
+so local gas includes mock bookkeeping and is not representative of chain 97. HCU accounting is expected to be representative,
+with limits equal to chain 97: 20,000,000 HCU per transaction and 5,000,000 HCU sequential depth. BSC's separate gas cap is 16,777,216 per transaction.
 
 ## Local (fhevm-forge)
 
@@ -87,8 +88,9 @@ pending (below). Gas cap per transaction is 16,777,216; 70% is 11,744,051.
 
 - `submitRow` and `reconcileRow` are O(n) (about 160k gas per extra member for each); `computeNet`, `payIn` and `payOut`
   do not depend on n. The most expensive call at n=8 is `submitRow` at 1.5M gas, far under the 70% bound, so `MAX_MEMBERS` stays 8.
-- The `finalize*` figures are the contract call only. The local stack verifies KMS signatures with its cleartext host, so real
-  chain figures (signature recovery per KMS signer) will be higher; the chain-97 run replaces them.
+- The `finalize*` figures are the contract call only, and the ~26k is a cleartext-host lower bound: the local stack verifies KMS
+  signatures with its cleartext host, so signature verification on chain 97 (recovery per KMS signer) will cost more; the chain-97 run replaces them.
+- The `submitRow` gas model omits `fromExternal` input-proof verification and the proof calldata, which add to real cost.
 - Against the probe model above (69.1k gas per independent op): `submitRow` at n=5 is 1.01M vs 1.18M predicted, and
   `reconcileRow` 0.81M vs 0.62M predicted (the real function also does ACL grants per pair).
 

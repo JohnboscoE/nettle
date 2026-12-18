@@ -68,7 +68,7 @@ contract Nettle is ZamaBscConfig {
     mapping(uint256 => Round) internal rounds;
 
     error NotMember();
-    error NotOperator();
+    error NotPaidIn();
     error WrongPhase(Phase expected, Phase actual);
     error AlreadyDone();
     error BadMemberCount();
@@ -341,7 +341,7 @@ contract Nettle is ZamaBscConfig {
         if (r >= nextRound) revert UnknownRound();
         Round storage rd = rounds[r];
         if (rd.phase != Phase.Refunding) revert WrongPhase(Phase.Refunding, rd.phase);
-        if (!rd.paidIn[p]) revert NotMember(); // also covers non-members
+        if (!rd.paidIn[p]) revert NotPaidIn(); // also covers non-members
         if (rd.refunded[p]) revert AlreadyDone();
         rd.refunded[p] = true;
         euint64 amt = rd.sent[p];
@@ -363,17 +363,16 @@ contract Nettle is ZamaBscConfig {
     function expire(uint256 r) external {
         if (r >= nextRound) revert UnknownRound();
         Round storage rd = rounds[r];
-        if (block.timestamp <= rd.deadline) revert DeadlineNotPassed();
         Phase p = rd.phase;
-        if (
-            p == Phase.Proposed || p == Phase.Submitting || p == Phase.Reconciling || p == Phase.RevealPending
-        ) {
-            _setPhase(r, rd, Phase.Failed);
-        } else if (p == Phase.PayingIn || p == Phase.PaymentRevealPending) {
-            _setPhase(r, rd, _refundOrUnwind(rd));
-        } else {
-            revert NotExpirable();
-        }
+        bool early = p == Phase.Proposed || p == Phase.Submitting || p == Phase.Reconciling || p == Phase.RevealPending;
+        bool paying = p == Phase.PayingIn || p == Phase.PaymentRevealPending;
+        if (!early && !paying) revert NotExpirable();
+        if (block.timestamp <= rd.deadline) revert DeadlineNotPassed();
+        _setPhase(r, rd, early ? Phase.Failed : _refundOrUnwind(rd));
+    }
+
+    function roundCount() external view returns (uint256) {
+        return nextRound;
     }
 
     function phaseOf(uint256 r) external view returns (Phase) {
