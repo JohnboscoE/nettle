@@ -93,4 +93,69 @@ contract NettleRoundTest is NettleFixture {
         vm.expectRevert(Nettle.NotExpirable.selector);
         nettle.expire(r);
     }
+
+    function test_expire_unknownRoundReverts() public {
+        vm.warp(block.timestamp + 10 days);
+        vm.expectRevert(Nettle.UnknownRound.selector);
+        nettle.expire(0);
+    }
+
+    function test_createRound_bornProposedAfterExpireAttempt() public {
+        vm.warp(block.timestamp + 10 days);
+        try nettle.expire(0) {} catch {}
+        uint256 r = nettle.createRound(_members(4), false, WINDOW);
+        assertTrue(nettle.phaseOf(r) == Nettle.Phase.Proposed);
+        vm.prank(desks[0]);
+        nettle.accept(r);
+    }
+
+    function test_accept_afterExpireReverts() public {
+        uint256 r = nettle.createRound(_members(4), false, WINDOW);
+        for (uint256 i = 0; i < 3; i++) {
+            vm.prank(desks[i]);
+            nettle.accept(r);
+        }
+        vm.warp(nettle.deadlineOf(r) + 1);
+        nettle.expire(r);
+        vm.prank(desks[3]);
+        vm.expectRevert(abi.encodeWithSelector(Nettle.WrongPhase.selector, Nettle.Phase.Proposed, Nettle.Phase.Failed));
+        nettle.accept(r);
+        assertTrue(nettle.phaseOf(r) == Nettle.Phase.Failed);
+    }
+
+    function test_deadlineResetsOnTransition() public {
+        uint256 r = nettle.createRound(_members(4), false, WINDOW);
+        for (uint256 i = 0; i < 3; i++) {
+            vm.prank(desks[i]);
+            nettle.accept(r);
+        }
+        vm.warp(block.timestamp + 5 hours);
+        vm.prank(desks[3]);
+        nettle.accept(r);
+        assertEq(nettle.deadlineOf(r), block.timestamp + WINDOW);
+        vm.warp(nettle.deadlineOf(r) + 1);
+        nettle.expire(r);
+        assertEq(nettle.deadlineOf(r), block.timestamp + WINDOW);
+    }
+
+    function test_expire_allPhases() public {
+        Nettle.Phase F = Nettle.Phase.Failed;
+        Nettle.Phase R = Nettle.Phase.Refunding;
+        // 0 = expect NotExpirable
+        Nettle.Phase[12] memory result = [F, F, F, F, Nettle.Phase.Netting, R, R, Nettle.Phase.PayingOut, Nettle.Phase.Refunding, Nettle.Phase.Settled, Nettle.Phase.Unwound, Nettle.Phase.Failed];
+        for (uint256 i = 0; i < 12; i++) {
+            uint256 r = nettle.createRound(_members(4), false, WINDOW);
+            nettle.forcePhase(r, Nettle.Phase(i));
+            vm.warp(nettle.deadlineOf(r) + 1);
+            bool expirable = (i <= 3) || i == 5 || i == 6;
+            if (expirable) {
+                nettle.expire(r);
+                assertTrue(nettle.phaseOf(r) == result[i]);
+            } else {
+                vm.expectRevert(Nettle.NotExpirable.selector);
+                nettle.expire(r);
+                assertTrue(nettle.phaseOf(r) == Nettle.Phase(i));
+            }
+        }
+    }
 }

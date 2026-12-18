@@ -53,6 +53,7 @@ contract Nettle is ZamaBscConfig {
     error ZeroAddress();
     error DeadlineNotPassed();
     error NotExpirable();
+    error UnknownRound();
 
     event RoundCreated(uint256 indexed r, address indexed operator, uint256 memberCount, bool publishTotals);
     event Accepted(uint256 indexed r, address indexed member);
@@ -80,13 +81,12 @@ contract Nettle is ZamaBscConfig {
         rd.operator = msg.sender;
         rd.publishTotals = publishTotals;
         rd.phaseWindow = phaseWindow;
-        rd.deadline = uint64(block.timestamp) + phaseWindow;
         rd.allMatched = FHE.asEbool(true);
         FHE.allowThis(rd.allMatched);
         rd.allPaid = FHE.asEbool(true);
         FHE.allowThis(rd.allPaid);
         emit RoundCreated(r, msg.sender, n, publishTotals);
-        emit PhaseChanged(r, Phase.Proposed);
+        _setPhase(r, rd, Phase.Proposed);
     }
 
     function accept(uint256 r) external {
@@ -101,6 +101,7 @@ contract Nettle is ZamaBscConfig {
     }
 
     function expire(uint256 r) external {
+        if (r >= nextRound) revert UnknownRound();
         Round storage rd = rounds[r];
         if (block.timestamp <= rd.deadline) revert DeadlineNotPassed();
         Phase p = rd.phase;
