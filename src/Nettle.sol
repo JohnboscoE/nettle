@@ -43,6 +43,9 @@ contract Nettle is ZamaBscConfig {
         mapping(address => bool) creditorRowIn;
         mapping(address => mapping(address => euint64)) debtorClaim; // [debtor][creditor]
         mapping(address => mapping(address => euint64)) creditorClaim; // [debtor][creditor]
+        mapping(address => bool) rowChecked;
+        uint256 rowsChecked;
+        mapping(address => mapping(address => ebool)) pairMatch; // [debtor][creditor]
         mapping(address => euint64) owes;
         mapping(address => euint64) owed;
         euint64 totalGross;
@@ -67,6 +70,7 @@ contract Nettle is ZamaBscConfig {
     event RoundCreated(uint256 indexed r, address indexed operator, uint256 memberCount, bool publishTotals);
     event Accepted(uint256 indexed r, address indexed member);
     event RowSubmitted(uint256 indexed r, address indexed member, bool isDebtorRow);
+    event RowReconciled(uint256 indexed r, address indexed debtor);
     event PhaseChanged(uint256 indexed r, Phase phase);
 
     constructor(IERC7984 token_) {
@@ -156,6 +160,55 @@ contract Nettle is ZamaBscConfig {
         }
         emit RowSubmitted(r, msg.sender, isDebtorRow);
         if (++rd.rowsIn == 2 * n) _setPhase(r, rd, Phase.Reconciling);
+    }
+
+    /// @notice Compare both sides' claims for every pair in `debtor`'s row. Per-pair bits are
+    /// readable only by the two parties; only the AND of everything is made public.
+    function reconcileRow(uint256 r, address debtor) external {
+        if (r >= nextRound) revert UnknownRound();
+        Round storage rd = rounds[r];
+        if (rd.phase != Phase.Reconciling) revert WrongPhase(Phase.Reconciling, rd.phase);
+        if (!rd.isMember[debtor]) revert NotMember();
+        if (rd.rowChecked[debtor]) revert AlreadyDone();
+        rd.rowChecked[debtor] = true;
+        uint256 n = rd.members.length;
+        ebool all = rd.allMatched;
+        for (uint256 j = 0; j < n; j++) {
+            address creditor = rd.members[j];
+            if (creditor == debtor) continue; // self entry never submitted
+            ebool m = FHE.eq(rd.debtorClaim[debtor][creditor], rd.creditorClaim[debtor][creditor]);
+            FHE.allowThis(m);
+            FHE.allow(m, debtor);
+            FHE.allow(m, creditor);
+            rd.pairMatch[debtor][creditor] = m;
+            all = FHE.and(all, m);
+        }
+        rd.allMatched = all;
+        FHE.allowThis(all);
+        emit RowReconciled(r, debtor);
+        if (++rd.rowsChecked == n) {
+            FHE.makePubliclyDecryptable(all);
+            _setPhase(r, rd, Phase.RevealPending);
+        }
+    }
+
+    /// @notice Accept the publicly decrypted aggregate, proven by the KMS signatures.
+    function finalizeReconciliation(uint256 r, bool matched, bytes calldata decryptionProof) external {
+        if (r >= nextRound) revert UnknownRound();
+        Round storage rd = rounds[r];
+        if (rd.phase != Phase.RevealPending) revert WrongPhase(Phase.RevealPending, rd.phase);
+        bytes32[] memory handles = new bytes32[](1);
+        handles[0] = FHE.toBytes32(rd.allMatched);
+        FHE.checkSignatures(handles, abi.encode(matched), decryptionProof);
+        _setPhase(r, rd, matched ? Phase.Netting : Phase.Failed);
+    }
+
+    function pairMatchOf(uint256 r, address debtor, address creditor) external view returns (ebool) {
+        return rounds[r].pairMatch[debtor][creditor];
+    }
+
+    function allMatchedOf(uint256 r) external view returns (ebool) {
+        return rounds[r].allMatched;
     }
 
     function expire(uint256 r) external {

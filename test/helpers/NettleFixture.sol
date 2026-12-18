@@ -88,4 +88,14 @@ abstract contract NettleFixture is TestFhevm {
             _submitAs(r, desks[i], crow, false);
         }
     }
+
+    function _reconcileAll(uint256 r) internal {
+        address[] memory ms = nettle.membersOf(r);
+        for (uint256 i = 0; i < ms.length; i++) nettle.reconcileRow(r, ms[i]);
+    }
+
+    function _finalizeReconciliation(uint256 r) internal {
+        (bool clear, bytes memory proof) = decryptPublicWithSignatures(nettle.allMatchedOf(r));
+        nettle.finalizeReconciliation(r, clear, proof);
+    }
 }
