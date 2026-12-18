@@ -48,7 +48,7 @@ export const COLORS = {
   cipher: [0.545, 0.584, 0.659],
 } as const;
 
-const NODE_PARTICLES = 56; // per node (5 desks + pool)
+const NODE_PARTICLES = 90; // per node (5 desks + pool)
 const NODE_TOTAL = NODE_PARTICLES * 6;
 const NET_ACTIVE_FRACTION = 0.3;
 
@@ -79,17 +79,34 @@ export function nodePositions(): Float32Array {
   return out; // pool = 0,0,0
 }
 
-/** Quadratic bezier control points for each flow (9 floats: p0,p1,p2). */
+/**
+ * Quadratic bezier control points for each flow (9 floats: p0,p1,p2).
+ * Gross: the five cycle arcs bow clearly OUTWARD from the ring; the three
+ * cross obligations curve through the interior as chords so crossings show.
+ */
 export function curvesFor(flows: readonly Flow[], nodes: Float32Array, kind: 'gross' | 'net'): Float32Array {
   const out = new Float32Array(flows.length * 9);
+  const CHORD_SIDE = [1, 1, -1]; // per cross obligation: which side the chord bows to
   flows.forEach((f, i) => {
     const a = [nodes[f.from * 3], nodes[f.from * 3 + 1], nodes[f.from * 3 + 2]];
     const b = [nodes[f.to * 3], nodes[f.to * 3 + 1], nodes[f.to * 3 + 2]];
     const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
-    const len = Math.hypot(mid[0], mid[1]) || 1;
-    const bulge = kind === 'gross' ? (f.amount >= 800_000 ? 0.55 : 0.9) : 0.25;
-    const lift = kind === 'gross' ? ((i % 3) - 1) * 0.9 : (i % 2 ? 0.35 : -0.35);
-    const c = [mid[0] + (mid[0] / len) * bulge, mid[1] + (mid[1] / len) * bulge, mid[2] + lift];
+    let c: number[];
+    if (kind === 'gross' && f.amount >= 800_000) {
+      const len = Math.hypot(mid[0], mid[1], mid[2]) || 1;
+      const bulge = 1.9;
+      c = [mid[0] + (mid[0] / len) * bulge, mid[1] + (mid[1] / len) * bulge, mid[2] + (mid[2] / len) * bulge];
+    } else if (kind === 'gross') {
+      const dx = b[0] - a[0];
+      const dy = b[1] - a[1];
+      const dl = Math.hypot(dx, dy) || 1;
+      const side = CHORD_SIDE[(i - 5) % 3] * 2.4;
+      c = [mid[0] * 0.2 - (dy / dl) * side, mid[1] * 0.2 + (dx / dl) * side, mid[2] * 0.2 + CHORD_SIDE[(i - 5) % 3] * 0.6];
+    } else {
+      const len = Math.hypot(mid[0], mid[1]) || 1;
+      const lift = i % 2 ? 0.35 : -0.35;
+      c = [mid[0] + (mid[0] / len) * 0.25, mid[1] + (mid[1] / len) * 0.25, mid[2] + lift];
+    }
     out.set(a, i * 9);
     out.set(c, i * 9 + 3);
     out.set(b, i * 9 + 6);
@@ -142,12 +159,14 @@ export function createModel(n: number, seed = 1337): Model {
     phase: new Float32Array(n),
     delay: new Float32Array(n),
   };
-  const cumulative = (flows: readonly Flow[]) => {
-    const total = flows.reduce((s, f) => s + f.amount, 0);
+  // gross arcs get a floor weight so the small cross obligations stay visible
+  const cumulative = (flows: readonly Flow[], floor = 0) => {
+    const wt = (f: Flow) => Math.max(f.amount, floor);
+    const total = flows.reduce((s, f) => s + wt(f), 0);
     let acc = 0;
-    return flows.map((f) => (acc += f.amount / total));
+    return flows.map((f) => (acc += wt(f) / total));
   };
-  const cumG = cumulative(OBLIGATIONS);
+  const cumG = cumulative(OBLIGATIONS, 300_000);
   const cumN = cumulative(NET_FLOWS);
   const nodeTotal = Math.min(NODE_TOTAL, n);
   for (let i = 0; i < n; i++) {
@@ -214,20 +233,22 @@ export function fillStage(m: Model, stage: Stage, time: number, pos: Float32Arra
         if (node === POOL) {
           k = 0;
         } else {
-          x = m.nodes[node * 3] + m.jit[i3] * 0.2;
-          y = m.nodes[node * 3 + 1] + m.jit[i3 + 1] * 0.2;
-          z = m.nodes[node * 3 + 2] + m.jit[i3 + 2] * 0.2;
-          k = 1.1;
+          x = m.nodes[node * 3] + m.jit[i3] * 0.16;
+          y = m.nodes[node * 3 + 1] + m.jit[i3 + 1] * 0.16;
+          z = m.nodes[node * 3 + 2] + m.jit[i3 + 2] * 0.16;
+          k = 1.9;
         }
       } else {
         const arc = m.grossArc[i];
         const t = (m.t0[i] + m.speed[i] * time) % 1;
         bezier(m.grossCurves, arc * 9, t, p);
-        const w = widthFor(OBLIGATIONS[arc].amount);
+        const w = widthFor(OBLIGATIONS[arc].amount) * 0.7;
         x = p[0] + m.jit[i3] * w;
         y = p[1] + m.jit[i3 + 1] * w;
         z = p[2] + m.jit[i3 + 2] * w;
-        k = 0.75 * br;
+        // a pulse train travelling debtor -> creditor makes direction legible
+        const wave = 0.5 + 0.5 * Math.cos(Math.PI * 2 * (3 * t - 0.5 * time));
+        k = (0.4 + 0.75 * wave) * br;
       }
     } else if (stage === 1) {
       const sh = 1 + 0.06 * Math.sin(time * 1.4 + m.phase[i]);
@@ -252,11 +273,11 @@ export function fillStage(m: Model, stage: Stage, time: number, pos: Float32Arra
       const flow = m.netFlow[i];
       if (flow === -2) {
         const node = Math.floor(i / NODE_PARTICLES);
-        const s = node === POOL ? 0.28 : 0.2;
+        const s = node === POOL ? 0.26 : 0.16;
         x = m.nodes[node * 3] + m.jit[i3] * s;
         y = m.nodes[node * 3 + 1] + m.jit[i3 + 1] * s;
         z = m.nodes[node * 3 + 2] + m.jit[i3 + 2] * s;
-        k = node === POOL ? 1.3 : 1.0;
+        k = node === POOL ? 1.9 : 1.7;
       } else if (flow >= 0) {
         const t = (m.t1[i] + m.speed[i] * time) % 1;
         bezier(m.netCurves, flow * 9, t, p);
@@ -264,7 +285,8 @@ export function fillStage(m: Model, stage: Stage, time: number, pos: Float32Arra
         x = p[0] + m.jit[i3] * w;
         y = p[1] + m.jit[i3 + 1] * w;
         z = p[2] + m.jit[i3 + 2] * w;
-        k = 0.9 * br;
+        const wave = 0.5 + 0.5 * Math.cos(Math.PI * 2 * (3 * t - 0.5 * time));
+        k = (0.55 + 0.6 * wave) * br;
       } else {
         x = m.dust[i3] + Math.sin(time * 0.2 + m.phase[i]) * 0.15;
         y = m.dust[i3 + 1] + Math.cos(time * 0.17 + m.phase[i]) * 0.15;

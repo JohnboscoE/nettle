@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Lock, Scale, Send } from "lucide-react";
 import { COPY, DESKS, GROSS, MATRIX, NETS, TOTAL_NET } from "@/demo/sample";
 import { formatUsd } from "@/format";
 import { Card, Sample, SectionHead } from "./ui";
@@ -58,6 +59,12 @@ function CycleDemo() {
   );
 }
 
+const ONCHAIN_STEPS = [
+  { Icon: Lock, text: "Each desk submits both sides of its books, encrypted." },
+  { Icon: Scale, text: "The contract checks every pair matches \u2014 without decrypting it." },
+  { Icon: Send, text: "Only each desk's net moves, through one pool, so transfers look alike." },
+];
+
 const k = (n: bigint) => (n === 0n ? "·" : `${n / 1_000_000_000n}k`);
 
 export function HowNetting() {
@@ -70,11 +77,27 @@ export function HowNetting() {
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <CycleDemo />
-        <Card className="space-y-2">
+        <Card className="flex flex-col justify-between gap-6">
           <p className="text-[15px] leading-relaxed text-muted">
             Real books are messier than a clean loop. Five desks, eight obligations, one tangle. The same idea
             applies: only each desk&apos;s overall balance has to move.
           </p>
+          <div>
+            <h3 className="num mb-3 text-xs uppercase tracking-[0.14em] text-muted">What Nettle does on-chain</h3>
+            <ol className="space-y-3">
+              {ONCHAIN_STEPS.map(({ Icon, text }, i) => (
+                <li key={text} className="flex items-start gap-3 rounded-xl border border-hair bg-white/[0.02] p-3.5">
+                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-net/30 bg-net/10 text-net">
+                    <Icon className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <p className="text-[15px] leading-snug text-foreground">
+                    <span className="num mr-2 text-xs text-muted">{i + 1}</span>
+                    {text}
+                  </p>
+                </li>
+              ))}
+            </ol>
+          </div>
         </Card>
       </div>
 

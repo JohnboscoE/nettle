@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import '@fontsource-variable/geist-mono';
-import { ParticleField } from './ParticleField';
 import { NetFallback } from './NetFallback';
 import { GROSS_TOTAL, NET_TOTAL, REDUCTION_PCT, STAGES } from './particles';
+
+const ParticleField = lazy(() => import('./ParticleField').then((m) => ({ default: m.ParticleField })));
 
 const AMBER = '#f5b14c';
 const MINT = '#5eead4';
@@ -55,7 +56,9 @@ export function Hero() {
       style={{ background: 'radial-gradient(ellipse 70% 60% at 70% 45%, rgba(94,234,212,0.06), transparent 70%), #05070d', color: '#e6ebf5' }}
     >
       {animated ? (
-        <ParticleField stage={stage} onAdvance={setStage} onUnsupported={() => setFailed(true)} />
+        <Suspense fallback={<div className="absolute inset-0" aria-hidden="true" />}>
+          <ParticleField stage={stage} onAdvance={setStage} onUnsupported={() => setFailed(true)} />
+        </Suspense>
       ) : (
         <NetFallback />
       )}

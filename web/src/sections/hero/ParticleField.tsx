@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { HOLD_SECONDS, MORPH_SECONDS, STAGE_COUNT, createModel, easeInOut, fillStage, type Stage } from './particles';
+import { DESKS, HOLD_SECONDS, MORPH_SECONDS, POOL, STAGE_COUNT, createModel, easeInOut, fillStage, type Stage } from './particles';
 
 interface Props {
   stage: number;
@@ -23,6 +23,7 @@ function spriteTexture(): THREE.CanvasTexture {
 
 export function ParticleField({ stage, onAdvance, onUnsupported }: Props) {
   const host = useRef<HTMLDivElement>(null);
+  const labelEls = useRef<Array<HTMLSpanElement | null>>([]);
   const stageRef = useRef(stage);
   const advanceRef = useRef(onAdvance);
   stageRef.current = stage;
@@ -83,13 +84,14 @@ export function ParticleField({ stage, onAdvance, onUnsupported }: Props) {
       const wide = w / h > 1.2;
       camera.fov = wide ? 45 : 52;
       camera.updateProjectionMatrix();
-      group.position.set(wide ? 2.6 : 0, wide ? 0 : -2.4, 0);
-      group.scale.setScalar(wide ? 1 : 0.8);
+      group.position.set(wide ? 3.9 : 0, wide ? 0 : -2.4, 0);
+      group.scale.setScalar(wide ? 0.88 : 0.8);
     };
     resize();
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
     ro?.observe(el);
 
+    const tmp = new THREE.Vector3();
     const mouse = { x: 0, y: 0, sx: 0, sy: 0 };
     const onPointer = (e: PointerEvent) => {
       mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
@@ -169,6 +171,34 @@ export function ParticleField({ stage, onAdvance, onUnsupported }: Props) {
       camera.position.set(Math.sin(ang) * R, 2.2 - mouse.sy * 1.2, Math.cos(ang) * R);
       camera.lookAt(group.position.x * 0.6, group.position.y * 0.6, 0);
       renderer.render(scene, camera);
+
+      // node labels: visible in Tangle (amber) and Net (mint), fading with the morph
+      const e = morphP < 1 ? easeInOut(morphP) : 1;
+      const weight = (s: number) => (morphP < 1 ? (to === s ? e : 0) + (from === s ? 1 - e : 0) : to === s ? 1 : 0);
+      const w0 = Math.min(1, weight(0));
+      const w2 = Math.min(1, weight(2));
+      const cw = el.clientWidth;
+      const ch = el.clientHeight;
+      for (let n = 0; n <= POOL; n++) {
+        const lab = labelEls.current[n];
+        if (!lab) continue;
+        const op = n === POOL ? w2 : Math.max(w0, w2);
+        if (op < 0.02) {
+          lab.style.opacity = '0';
+          continue;
+        }
+        const nx = model.nodes[n * 3];
+        const ny = model.nodes[n * 3 + 1];
+        const nz = model.nodes[n * 3 + 2];
+        const rl = Math.hypot(nx, ny) || 1;
+        // push the label outward from the ring (pool label sits above its cluster)
+        const off = n === POOL ? 0 : 0.7;
+        tmp.set(nx + (nx / rl) * off, ny + (ny / rl) * off + (n === POOL ? 0.7 : 0), nz);
+        tmp.applyMatrix4(group.matrixWorld).project(camera);
+        lab.style.transform = `translate(${((tmp.x * 0.5 + 0.5) * cw).toFixed(1)}px, ${((-tmp.y * 0.5 + 0.5) * ch).toFixed(1)}px) translate(-50%, -50%)`;
+        lab.style.opacity = String(op);
+        lab.style.color = n === POOL || w2 >= w0 ? '#5eead4' : '#f5b14c';
+      }
       raf = requestAnimationFrame(frame);
     };
 
@@ -216,5 +246,23 @@ export function ParticleField({ stage, onAdvance, onUnsupported }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  return <div ref={host} className="absolute inset-0" aria-hidden="true" data-testid="particle-field" />;
+  return (
+    <div className="absolute inset-0" aria-hidden="true" data-testid="particle-field">
+      <div ref={host} className="absolute inset-0" />
+      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+        {[...DESKS, 'pool'].map((label, n) => (
+          <span
+            key={label}
+            ref={(el) => {
+              labelEls.current[n] = el;
+            }}
+            className="absolute left-0 top-0 text-xs font-medium tracking-wide opacity-0 md:text-sm"
+            style={{ fontFamily: "'Geist Mono Variable', ui-monospace, SFMono-Regular, monospace", textShadow: '0 0 8px #05070d, 0 0 3px #05070d' }}
+          >
+            {label}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
 }
