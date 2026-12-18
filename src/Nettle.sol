@@ -49,6 +49,11 @@ contract Nettle is ZamaBscConfig {
         mapping(address => euint64) owes;
         mapping(address => euint64) owed;
         euint64 totalGross;
+        mapping(address => euint64) netDebit;
+        mapping(address => euint64) netCredit;
+        mapping(address => bool) netDone;
+        uint256 netsDone;
+        euint64 totalNet;
     }
 
     IERC7984 public immutable token;
@@ -71,6 +76,7 @@ contract Nettle is ZamaBscConfig {
     event Accepted(uint256 indexed r, address indexed member);
     event RowSubmitted(uint256 indexed r, address indexed member, bool isDebtorRow);
     event RowReconciled(uint256 indexed r, address indexed debtor);
+    event NetComputed(uint256 indexed r, address indexed member);
     event PhaseChanged(uint256 indexed r, Phase phase);
 
     constructor(IERC7984 token_) {
@@ -201,6 +207,64 @@ contract Nettle is ZamaBscConfig {
         handles[0] = FHE.toBytes32(rd.allMatched);
         FHE.checkSignatures(handles, abi.encode(matched), decryptionProof);
         _setPhase(r, rd, matched ? Phase.Netting : Phase.Failed);
+    }
+
+    /// @notice Compute one member's net from its two accumulators. No signed type exists and
+    /// FHE.sub wraps, so the net is never formed as a signed value: both differences are
+    /// computed and `select` keeps the one that did not wrap.
+    function computeNet(uint256 r, address p) external {
+        if (r >= nextRound) revert UnknownRound();
+        Round storage rd = rounds[r];
+        if (rd.phase != Phase.Netting) revert WrongPhase(Phase.Netting, rd.phase);
+        if (!rd.isMember[p]) revert NotMember();
+        if (rd.netDone[p]) revert AlreadyDone();
+        rd.netDone[p] = true;
+
+        euint64 owes = rd.owes[p];
+        euint64 owed = rd.owed[p];
+        ebool isDebtor = FHE.gt(owes, owed);
+        // debit/credit wrap BY DESIGN on the non-selected side (accumulators <= 7e15 < 2^64, so the
+        // selected side never wraps). They are local, never stored, allowed or made public: the
+        // wrapped value (2^64 - net) would leak the exact net.
+        euint64 debit = FHE.sub(owes, owed);
+        euint64 credit = FHE.sub(owed, owes);
+        euint64 zero = FHE.asEuint64(0);
+        euint64 nd = FHE.select(isDebtor, debit, zero);
+        euint64 nc = FHE.select(isDebtor, zero, credit);
+        FHE.allowThis(nd);
+        FHE.allowThis(nc);
+        FHE.allow(nd, p);
+        FHE.allow(nc, p);
+        rd.netDebit[p] = nd;
+        rd.netCredit[p] = nc;
+
+        if (rd.publishTotals) {
+            euint64 tn = rd.totalNet;
+            if (!FHE.isInitialized(tn)) tn = FHE.asEuint64(0);
+            // totalNet sums netDebit <= owes (clamped) per member, total <= 5.6e16 < 2^64: no wrap
+            tn = FHE.add(tn, nd);
+            FHE.allowThis(tn);
+            rd.totalNet = tn;
+        }
+        emit NetComputed(r, p);
+        if (++rd.netsDone == rd.members.length) {
+            if (rd.publishTotals) {
+                FHE.makePubliclyDecryptable(rd.totalGross);
+                FHE.makePubliclyDecryptable(rd.totalNet);
+            }
+            _setPhase(r, rd, Phase.PayingIn);
+        }
+    }
+
+    /// @notice Net handles are public by design; the ACL (owner + contract only) is the protection.
+    function netOf(uint256 r, address p) external view returns (euint64 netDebit, euint64 netCredit) {
+        Round storage rd = rounds[r];
+        return (rd.netDebit[p], rd.netCredit[p]);
+    }
+
+    function totalsOf(uint256 r) external view returns (euint64 gross, euint64 net) {
+        Round storage rd = rounds[r];
+        return (rd.totalGross, rd.totalNet);
     }
 
     function pairMatchOf(uint256 r, address debtor, address creditor) external view returns (ebool) {

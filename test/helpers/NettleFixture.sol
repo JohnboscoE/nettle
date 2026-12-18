@@ -4,7 +4,7 @@ pragma solidity ^0.8.28;
 import {TestFhevm} from "@fhevm/forge/TestFhevm.sol";
 import {EncryptedInput, LibEncryptedInput} from "@fhevm/forge/LibEncryptedInput.sol";
 import {TypedValue} from "@fhevm/forge/TypedValue.sol";
-import {externalEuint64} from "@fhevm/solidity/lib/FHE.sol";
+import {externalEuint64, euint64} from "@fhevm/solidity/lib/FHE.sol";
 import {TestUSD} from "../../src/TestUSD.sol";
 import {NettleHarness} from "../harness/NettleHarness.sol";
 
@@ -97,5 +97,39 @@ abstract contract NettleFixture is TestFhevm {
     function _finalizeReconciliation(uint256 r) internal {
         (bool clear, bytes memory proof) = decryptPublicWithSignatures(nettle.allMatchedOf(r));
         nettle.finalizeReconciliation(r, clear, proof);
+    }
+
+    function _computeAll(uint256 r) internal {
+        address[] memory ms = nettle.membersOf(r);
+        for (uint256 i = 0; i < ms.length; i++) nettle.computeNet(r, ms[i]);
+    }
+
+    /// Desk i decrypts its own net (ACL-enforced, signed with deskKeys[i]).
+    function _netOf(uint256 r, uint256 i) internal returns (uint64 debit, uint64 credit) {
+        (euint64 d, euint64 c) = nettle.netOf(r, desks[i]);
+        debit = decrypt(d, address(nettle), deskKeys[i]);
+        credit = decrypt(c, address(nettle), deskKeys[i]);
+    }
+
+    function _runToPayingIn(uint64[][] memory m, bool publishTotals) internal returns (uint256 r) {
+        r = _openRound(m.length, publishTotals);
+        _submitMatrix(r, m);
+        _reconcileAll(r);
+        _finalizeReconciliation(r);
+        _computeAll(r);
+    }
+
+    /// Headline demo matrix, desks A-E = 0-4, 6-decimal units. Gross 4.2M, sum of net debits 180k.
+    function _demoMatrix() internal pure returns (uint64[][] memory m) {
+        m = new uint64[][](5);
+        for (uint256 i = 0; i < 5; i++) m[i] = new uint64[](5);
+        m[0][1] = 800_000e6; // A -> B
+        m[1][2] = 800_000e6; // B -> C
+        m[2][3] = 800_000e6; // C -> D
+        m[3][4] = 800_000e6; // D -> E
+        m[4][0] = 800_000e6; // E -> A
+        m[0][2] = 100_000e6; // A -> C
+        m[3][0] = 20_000e6; // D -> A
+        m[1][4] = 80_000e6; // B -> E
     }
 }
