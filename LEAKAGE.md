@@ -4,7 +4,7 @@ Nettle performs confidential multilateral netting of stablecoin obligations betw
 
 **Netting without FHE is self-defeating — it would publish the exact graph the product exists to protect.**
 
-Test names are written as file path, `::`, test name. All of them exist in `forge test --list` as of this commit. The tests run on the local `@fhevm/forge` stack (real host ACL contracts, cleartext host), not on chain 97; contracts are not yet deployed to testnet.
+Test names are written as file path, `::`, test name. All of them exist in `forge test --list` as of this commit. The tests run on the local `@fhevm/forge` stack, which deploys cleartext variants of Zama's host contracts (including the ACL, which enforces allow checks and emits the `Allowed` / `AllowedForDecryption` events the audit decodes), not on chain 97; contracts are not yet deployed to testnet.
 
 ## 1. What is on chain
 
@@ -19,7 +19,7 @@ Public events carry only a round id, a member address and a phase: `RoundCreated
 | Outside observer / operator | Member list; round timing; that every member submitted two rows; one pay-in and one pay-out transfer per member (amounts hidden by ERC-7984); the "books match" bit; the "everyone paid" bit; with `publishTotals`, total gross and total net | Any obligation, any edge, any desk's net or direction | `test/NettleSubmit.t.sol::test_submitRow_eventHasNoCounterparty` (submit events are `(r, member, isDebtorRow)` and nothing else); `test/NettleSettle.t.sol::test_settle_uniformTransferPattern` (each of 5 members has exactly 1 transfer in and 1 transfer out); `test/NettleAcl.t.sol::test_aclAllowSetIsExact` (the only publicly decryptable handles are the ones listed in section 3); `test/NettleNet.t.sol::test_net_ownerOnly` (a non-member cannot decrypt a net, and nets are never publicly decryptable) |
 | Member | Its own rows; its own net (a function of its own rows); for each counterparty, whether that counterparty's claim matched its own | Any other desk's obligations, net or direction | `test/NettleNet.t.sol::test_net_ownerOnly` (another member cannot decrypt desk 0's net); `test/NettleReconcile.t.sol::test_pairBit_readableByPairOnly` (a pair-match bit is readable by the two parties only, a third member is refused, and it is never public); `test/NettleAcl.t.sol::test_aclAllowSetIsExact` (the complete set of persistent decrypt rights) |
 | Coalition of all but two members, `publishTotals = false` | Each coalition member's own view only | Anything about the remaining two beyond that | Follows from the exact ACL set (a member's rights cover only its own nets, its own pair bits and its own transferred and balance handles); no dedicated collusion test. Stated as an assumption resting on `test_aclAllowSetIsExact_withoutPublishedTotals` |
-| Coalition of all but two members, `publishTotals = true` | The exact obligation total between the remaining two (total gross minus everything the coalition knows) | Which direction it runs, if the coalition knows only the total | Arithmetic consequence of publishing `totalGross`; not hidden by design. See residual R1 |
+| Coalition of all but two members, `publishTotals = true` | The sum of the two remaining members' obligations to each other (total gross minus everything the coalition knows); and, from `totalNet` combined with the coalition's own nets, often their difference too, and so each direction's amount | Nothing is guaranteed about the remaining pair. Treat their mutual obligations as exposed to such a coalition | Arithmetic consequence of publishing `totalGross` and `totalNet`; not hidden by design. See residual R1 |
 
 ### The exact ACL set
 
@@ -31,7 +31,7 @@ Public events carry only a round id, a member address and a phase: `RoundCreated
 
 During development we also mutated the contract to confirm the audit has teeth: adding one extra `allow`, allowing a pre-select intermediate to a member, and calling `makePubliclyDecryptable` on `owes` were each caught. These mutation runs were manual and are not committed as tests; treat them as a development check, not a standing guarantee.
 
-Limitation of the audit: `FHE.allowTransient` emits no event, so transient grants are not visible in the log. A transient grant cannot outlive its transaction, so it cannot confer decrypt rights afterwards. `test/Isolation.t.sol::test_transientAllowDoesNotSurviveTopLevelCall` and `test/Isolation.t.sol::test_transientAllowIsVisibleWithinSameCall` demonstrate that transient grants exist only within the call. Nettle uses `allowTransient` only to hand the net handle to the token inside `payIn` and `payOut`.
+Limitation of the audit: `FHE.allowTransient` emits no event, so transient grants are not visible in the log. A transient grant cannot outlive its transaction, so it cannot confer decrypt rights afterwards. `test/Isolation.t.sol::test_transientAllowDoesNotSurviveTopLevelCall` and `test/Isolation.t.sol::test_transientAllowIsVisibleWithinSameCall` demonstrate that transient grants exist only within the call. Nettle uses `allowTransient` only to hand a handle to the token for one transfer: `netDebit` in `payIn`, `netCredit` in `payOut`, and the received amount `sent` in `refund`.
 
 Scope of the audit: logs are recorded from `createRound` onward. Pre-round fixture mints are excluded, so each desk's balance handle from its own mint is not counted.
 
@@ -67,7 +67,7 @@ Each item is a leak or limit a judge may find. Mitigation, or "accepted for test
 
 | # | Residual | Detail | Status |
 |---|---|---|---|
-| R1 | `publishTotals` plus collusion | With totals public, a coalition of all but two members subtracts everything it knows from `totalGross` and recovers the exact total between the remaining two. Mitigation: the flag is opt-in, visible before `accept`, `MIN_MEMBERS = 4`, and consent is required from every member. Test: none for the collusion arithmetic itself; stated as an assumption | Mitigated by consent; accepted for the demo round |
+| R1 | `publishTotals` plus collusion | With totals public, a coalition of all but two members subtracts everything it knows from `totalGross` and recovers the exact total between the remaining two; using `totalNet` and its own nets it can often also recover the difference, and so each direction's amount. Mitigation: the flag is opt-in, visible before `accept`, `MIN_MEMBERS = 4`, and consent is required from every member. Test: none for the collusion arithmetic itself; stated as an assumption | Mitigated by consent; accepted for the demo round |
 | R2 | The default bit | `allPaid = false` reveals that someone failed to fund, not who. `test/NettleSettle.t.sol::test_shortFundedDebtor_unwinds` shows the round unwinds with exact refunds | Accepted; see also R9 |
 | R3 | Deadline-expiry signal | After a phase deadline anyone may call `expire`. This reveals that some member did not act in time, not who or what. `test/NettleRound.t.sol::test_expire_allPhases`, `test/NettleRound.t.sol::test_expire_beforeDeadlineReverts`. Per-member events show who did act (R6), so the absent member can be inferred | Accepted for testnet |
 | R4 | Submission timing | `RowSubmitted(r, member, isDebtorRow)` and `Accepted` events carry block timestamps, so who submitted and accepted when is public. Not amounts or counterparties. Mitigation on a production path: batch submissions or relay through a shared submitter | Accepted for testnet |
@@ -85,6 +85,6 @@ Nothing in this list involves a per-pair fact reaching the public: no event, cal
 ## 7. Assumptions this analysis rests on
 
 - The Zama fhEVM host, ACL and KMS behave as documented, and the KMS and relayer remain available and honest for decryption. These are trust assumptions, not tested here.
-- The local test harness (`@fhevm/forge`) deploys the real host ACL contracts, with a cleartext host. The ACL audit is therefore of the real ACL event stream, but it runs on a local chain, not chain 97. A chain-97 repeat of the audit is pending the testnet deployment.
+- The local test harness (`@fhevm/forge`) deploys cleartext variants of the host contracts, including the ACL. The audit decodes that ACL's real `Allowed` / `AllowedForDecryption` event stream, and assumes the production ACL grants and emits the same way. It runs on a local chain, not chain 97. A chain-97 repeat of the audit is pending the testnet deployment.
 - Network-level metadata (IP addresses of members submitting, relayer logs) is out of scope.
 - The `euint64` encrypted entries are sent with input proofs; `test/NettleSubmit.t.sol::test_submitRow_revertsOnForeignProof` shows a proof bound to another sender is refused.

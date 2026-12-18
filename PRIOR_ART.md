@@ -15,6 +15,12 @@ Both encrypt borrower positions. Both read prices from a public oracle. Neither 
 
 This is a different problem: a single clearing price for one auction. It is not a netting of obligations between parties.
 
+## Confidential trading venues
+
+- **Confidential Buybacks** (prior Zama winner): a dark-pool venue.
+
+A dark pool hides orders while trades are matched. Nettle starts after trading: it takes obligations that already exist between desks and reduces them to the minimum set of payments. The two are complementary, not overlapping.
+
 ## Payments, payroll and token tooling
 
 - **DripPay** (payroll)
