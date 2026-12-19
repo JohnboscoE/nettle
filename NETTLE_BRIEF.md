@@ -310,3 +310,100 @@ This section costs an hour and directly answers a stated requirement. Do not ski
 ### Multi-track note
 
 Several entrants are running dual-track submissions (one entry is targeting both Four.meme and Nym). Nettle's settlement leg is conceptually close to the Privacy Pools and Hinkal tracks, but each of those requires **its own SDK in a core operation** — so a second submission would be a real second integration, not a free double-dip. Not recommended on a 15-day budget.
+---
+
+## 14. v1 review findings and the reconciliation decision
+
+A code review of `ConfidentialNetting.sol` (v1) found six real defects. All six were verified against the source. **`Nettle.sol` is the corrected version — use it, not v1.**
+
+### The defect that mattered most
+
+v1 declared `event ObligationSubmitted(uint256 indexed round, address indexed debtor, address indexed creditor)` and took the creditor as a plain address argument. **The complete obligation graph sat in indexed event logs, searchable by anyone** — directly contradicting §6's claim that an outside observer cannot learn who owed whom. The leakage table and the contract disagreed, and the contract was right.
+
+### All six, and the fixes in v2
+
+| # | v1 defect | v2 fix |
+|---|---|---|
+| 1 | Obligation events published the full debtor→creditor graph | **Full-row submission.** Every member submits one encrypted amount per other member, zeros included, in one transaction. Nothing in calldata or logs distinguishes a real obligation from a zero. |
+| 2 | Debtors self-reported with no verification; encrypted amounts make under-reporting undetectable | **Two-sided reconciliation** (see below) |
+| 3 | Open `join` — sybil addresses could reach `MIN_PARTICIPANTS` and collapse the privacy set to 2 without the honest party knowing | Operator fixes the member set at `createRound`. Open join removed entirely. |
+| 4 | Anyone could `closeSubmissions` early | `onlyOperator` |
+| 5 | No amount cap — a hostile member could wrap a creditor's accumulator and silently corrupt its net | `FHE.min(v, MAX_OBLIGATION)` on every entry. `MAX_OBLIGATION = 1e15`, `MAX_MEMBERS = 100`, so the worst-case accumulator is 1e17 against a 2^64 ceiling of 1.8e19 — cannot wrap even if everyone maxes every entry. |
+| 6 | Phase named `Settled` while no value moved | Renamed `NetsComputed`. Settlement remains days 5–7. |
+
+### Decision: two-sided reporting (option B)
+
+**Self-reporting is not acceptable for the target user.** Trading desks are adversarial counterparties with money at stake — that adversarial relationship is the entire reason clearing houses exist. A netting system where you declare your own debts and nobody checks is an honour system, not a clearing system, and a judge scoring "real-world applicability" will say so.
+
+Both sides report: the debtor submits what it owes each member, the creditor submits what it is owed by each member. The contract compares each ordered pair under encryption and the round reconciles only if every pair agrees.
+
+**The structural bonus:** two-sided reporting and the event-leak fix are the same change. Because reconciliation requires a complete row from every member, zeros included, there is nothing left in the logs to distinguish a real obligation from an absent one. Fixing the trust gap fixes the privacy gap.
+
+### The disclosure nuance the review missed
+
+**Do not publish per-pair match results.** A visible per-pair mismatch identifies that those two parties have a relationship — which re-leaks the graph through the back door, undoing fix 1.
+
+But an aggregate-only "the books don't reconcile" is operationally useless: you cannot resolve a dispute you cannot locate.
+
+v2 resolves this: the **aggregate** bit is made publicly decryptable; each **per-pair** result is ACL'd to exactly the two parties to that pair. Disputing parties can locate their own mismatch; observers learn only whether the round reconciled. Record this in the §6 leakage table as its own row.
+
+### Costs this adds
+
+- Per row entry: 1 clamp + 1 accumulate ≈ 2–3 FHE ops. A row of N−1 entries for N=5 is roughly 12 ops — fits one transaction, but **check it against the Day-1 probe before assuming it does, and split the row across transactions if it doesn't.**
+- Per pair: 1 `FHE.eq` + 1 `FHE.and` into the running aggregate = 2 ops. For N=5 that is 10 pairs, so run `reconcilePair` as its own transaction per pair rather than looping on-chain.
+- **UX cost:** each member now signs two row submissions instead of one per obligation. That is strictly better than v1's per-obligation signing, but the round has more phases. Reflect the phases in the UI: Submitting → Reconciled → Nets computed → Settled.
+
+### Still open after v2
+
+- **Settlement does not exist yet** (days 5–7). `NetsComputed` is not `Settled`.
+- **Nothing forces a member to submit.** A member who never submits a row stalls the round. v2 has no timeout or penalty. Decide whether the operator can evict a non-submitter, or whether an unsubmitted row counts as all-zeros after a deadline. Either choice has privacy consequences — document whichever you pick.
+- **The operator is trusted** to pick an honest member set and to publish reconciliation. That is a real trust assumption and it belongs in the leakage table's operator row, not hidden.
+
+---
+
+## 15. Field update and structural changes (19 December)
+
+### The field roughly doubled in four days
+
+~70 public entries now name this hackathon, up from ~36 on 17 December. Zama track is now **15+**, and **sealed-bid auctions alone are at six** (`sealedbid-bsc`, `veilclear`, `sealed-bid-fhe`, `blindbid-zama-bnb`, `bidseal-bnb-privacy`, plus `sealedlaunch` on Flap). AnomaPay is past thirty and is mostly privacy simulators and explainers.
+
+**Nearest neighbour, new on 18 December:** `RaphaelC4/zaku` — "bilateral dark pool for naira/USDT on BSC testnet," Zama track. Bilateral, not multilateral, and a dark pool matches orders rather than netting obligations — but it is the closest thing to Nettle that has appeared, and it must be named in the prior-art table. Also worth naming: `SQKhanh/hq-ciphersettle`, a B2B invoice and settlement router, though it is on the NEAR Intents track with an entirely different mechanism.
+
+**Multilateral netting is still unoccupied.** The category bet holds.
+
+### Structural changes to make before building
+
+**1. Delete the trusted operator.** v2 made the operator a trusted party — it creates the round, is the only caller of `publishReconciliation`, and picks the member set. That is a weakness, not a feature: a protocol that owns its own fairness has no admin key, no override, and every lifecycle step callable by anyone.
+
+Once member acceptance exists (the fix for v2 finding 2), the operator's power collapses on its own: a padded round simply never gets accepted by the real desk. So make the proposer a *proposer*, not an operator —
+
+- `createRound` stays open to anyone; it proposes nothing until members accept.
+- `publishReconciliation` becomes **permissionless**, gated on "all n rows reconciled" rather than on `msg.sender`.
+- `computeNet` and `reconcilePair` are already permissionless. Keep them that way.
+
+This removes the operator row from the leakage table entirely and is a direct scored point under mainnet readiness.
+
+**2. Give the stalled round an exit.** Every state that can hold value needs a written answer to "who moves it forward, and what happens if nobody does." Nettle currently has none — one silent member stalls the round forever. With decision A (round fails on mismatch) already made, add the matching timeout: a grace period after which anyone can void the round. Write the exit for *each* phase, not just this one.
+
+**3. Write the trust boundary table before any code.** Two columns: what the contract guarantees (reconciliation, net arithmetic, ACL scoping, caps) versus what the integrating desk keeps (identity, who it chooses to transact with, off-chain dispute resolution). Anything not in column one is not enforced on chain, and the README must say so. This belongs on the README's first screen.
+
+**4. Parity vector — nearly free, and you already have it.** `nettle_sim.py` runs the same netting arithmetic off chain. Freeze a shared test vector and require the contract and the simulation to agree to the smallest unit. One test file, and it is strong evidence under "clean, tested code."
+
+**5. Put the demo shortcuts in their own contract.** A `NettleDemo.sol` that seeds the pre-run rounds and **reverts if `block.chainid == 56`**. Say so in the README. This pre-empts "is the demo faking it?" before a judge asks.
+
+**6. Provable versus impossible — state both plainly.** Under-reporting is **impossible to hide**: reconciliation catches it by construction. A griefer **can** stall a round, and that is only **provable to the counterparty**, not publicly, because only the aggregate is published. Saying which is which scores; letting a judge discover the second one does not.
+
+### Packaging — read this twice
+
+Slimon lost Bitget S2 on packaging, not engineering. Its judge-scored half was built and its quant half was zeroed, and the causes were: scored metrics pointed at from a JSON file instead of printed in the README, a video scripted in `DEMO.md` and never recorded, no stated date range for the evidence, and no real transaction to point at. **Every one of those failure modes is available to Nettle.** Specifically:
+
+- **Measured numbers on the README's first screen, including the unflattering ones.** Gross versus net for the demo round, FHE operations per `submitRow` and per `computeNet`, measured gas per transaction on chain 97, test count, coverage. A figure that lives only in a test log scores nothing — judges scan, they do not clone.
+- **Record the video.** Do not script it and leave it.
+- **State the evidence window in one line:** how many complete rounds ran on BSC testnet, over what dates, with transaction hashes.
+- **At least one complete real round on testnet with its hashes published.** Testnet is not a handicap — the rules allow it, so "real" means real end-to-end runs, not mocked ones.
+- **"Remove a sponsor and it stops" table.** For Nettle this row is the whole pitch: remove Zama FHE and the product cannot exist, because publishing the obligation graph is precisely what it exists to prevent. That is the "confidentiality is essential to the use case" criterion, as one table row.
+- **"What exists vs what we add" table**, naming Ghostlend, null402, the six sealed-bid entries and `zaku`, with what each does and what Nettle does differently.
+- **Maturity box: Real / Recorded / Not built.** Settlement is days 5–7 and may not land. Say which parts are which rather than letting a judge find out.
+- **Pin versions and say why.** `@fhevm/solidity@0.14.9` because `latest` resolves to 0.13.4 and has no BSC support; `@openzeppelin/confidential-contracts@0.5.3` with `--legacy-peer-deps` because its peer dependency claims 0.11.1 and that metadata is stale.
+
+Templates for the README first screen, the criterion-to-file map and the agent hand-off are in the hackathon skill's `assets/` directory — use them rather than inventing a structure.
