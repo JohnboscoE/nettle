@@ -10,6 +10,7 @@ isolate = true
 fs_permissions = [
   { access = "read", path = "./test/vectors" },
   { access = "read-write", path = "./web/src/audit" },
+  { access = "read-write", path = "./cache" },
 ]
 
 [fuzz]

@@ -24,6 +24,9 @@ contract NettleAclExportTest is NettleFixture {
     bytes32 internal constant ALLOWED_DECRYPT_SIG = keccak256("AllowedForDecryption(address,bytes32[])");
     uint256 internal constant N = 5;
     string internal constant OUT = "web/src/audit/recorded-31337.json";
+    /// Ordinary test runs write to the git-ignored cache so `forge test` never dirties the committed evidence file.
+    /// Regenerate the committed file with: EXPORT_ACL=true forge test --match-test test_exportRecordedAclEvents
+    string internal constant TMP = "cache/acl-export-check.json";
 
     function _hex(address a) internal pure returns (string memory) {
         return vm.toLowercase(vm.toString(a));
@@ -90,9 +93,10 @@ contract NettleAclExportTest is NettleFixture {
             ',"members":[', members, '],"publishTotals":true,"contracts":[', contracts,
             '],"eventCount":', vm.toString(count), ',"events":[', events, "]}"
         );
-        vm.writeJson(json, OUT);
+        string memory path = vm.envOr("EXPORT_ACL", false) ? OUT : TMP;
+        vm.writeJson(json, path);
 
-        _assertExportedAudit();
+        _assertExportedAudit(path);
     }
 
     function _addUnique(address[] memory set, uint256 len, address a) internal pure returns (uint256) {
@@ -110,8 +114,8 @@ contract NettleAclExportTest is NettleFixture {
     }
 
     /// Re-reads the written file and re-derives the audit result so the export cannot drift from NettleAclTest.
-    function _assertExportedAudit() internal view {
-        string memory json = vm.readFile(OUT);
+    function _assertExportedAudit(string memory path) internal view {
+        string memory json = vm.readFile(path);
         assertEq(vm.parseJsonUint(json, ".chainId"), 31337);
         assertEq(vm.parseJsonString(json, ".source"), "recorded-local");
         assertEq(vm.parseJsonAddressArray(json, ".members").length, N);
