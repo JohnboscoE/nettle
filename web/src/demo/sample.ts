@@ -104,6 +104,6 @@ export const COPY = {
   thesis:
     "These demo keys are public on purpose. Their secrecy is not what protects the nets — the on-chain access list is. Try it with your own wallet below.",
   banner:
-    "Preview · sample data. The contracts are built and tested (80 tests); testnet deployment comes next, and then every number here is decrypted live.",
+    "Preview · sample data. The contracts are built and tested (83 tests); testnet deployment comes next, and then every number here is decrypted live.",
   hero: "Five desks owed each other $4.2M. Netting moved $180k. Nobody learned who owed whom.",
 } as const;

@@ -10,7 +10,7 @@ describe("exact copy", () => {
   it("banner", () => {
     render(<PreviewBanner />);
     expect(screen.getByText(
-      "Preview · sample data. The contracts are built and tested (80 tests); testnet deployment comes next, and then every number here is decrypted live.",
+      "Preview · sample data. The contracts are built and tested (83 tests); testnet deployment comes next, and then every number here is decrypted live.",
     )).toBeInTheDocument();
   });
   it("explainer", () => {
