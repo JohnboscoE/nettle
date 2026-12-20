@@ -62,4 +62,18 @@ contract TestUSDTest is TestFhevm {
         assertEq(decrypt(token.confidentialBalanceOf(alice), address(token), aliceKey), uint64(10e6));
         assertEq(decrypt(token.confidentialBalanceOf(bob), address(token), bobKey), uint64(0));
     }
+
+    function test_constructor_refusesOtherChains() public {
+        vm.chainId(56);
+        vm.expectRevert(abi.encodeWithSelector(TestUSD.WrongChain.selector, 56));
+        new TestUSD();
+        vm.chainId(1);
+        vm.expectRevert(abi.encodeWithSelector(TestUSD.WrongChain.selector, 1));
+        new TestUSD();
+        // the two supported chains deploy
+        vm.chainId(97);
+        assertEq(new TestUSD().symbol(), "tUSD");
+        vm.chainId(31337);
+        assertEq(new TestUSD().symbol(), "tUSD");
+    }
 }
