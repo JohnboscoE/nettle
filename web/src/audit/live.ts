@@ -7,7 +7,9 @@ export const ACL_ADDRESS_97: Address = "0x9Adac873Ae2f737AF011f0778305Cff0B220ac
 
 // Event ABIs from node_modules/@fhevm/forge/src/_host/_internal/interfaces/IACL.sol (shipped host ACL interface).
 // Indexed: Allowed(caller, account); AllowedForDecryption(caller). handle / handlesList are non-indexed data.
-// UNVERIFIED on chain 97: the interface is the forge/host one; no deployed-contract ABI was checked against BSC testnet.
+// Verified on chain 97 (2026-12-20) against real logs from the ACL proxy: Allowed has 3 topics (sig, caller, account) and a
+// 32-byte data word (handle), e.g. block 149523925; AllowedForDecryption has 2 topics (sig, caller) and an ABI-encoded
+// bytes32[] in data, e.g. block 149524024. Matches the forge host interface below.
 export const ALLOWED_EVENT = parseAbiItem("event Allowed(address indexed caller, address indexed account, bytes32 handle)");
 export const ALLOWED_FOR_DECRYPTION_EVENT = parseAbiItem("event AllowedForDecryption(address indexed caller, bytes32[] handlesList)");
 
