@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { BadgeCheck, EyeOff, GitMerge, House, Layers, Menu, Users, X } from "lucide-react";
+import { BadgeCheck, EyeOff, ListChecks, GitMerge, House, Layers, Menu, Users, X } from "lucide-react";
 import {
   LiquidGlassExpandableSidebar,
   type GlassNavGroup,
@@ -11,8 +11,9 @@ import { Rounds } from "@/sections/Rounds";
 import { DeskSwitcher } from "@/sections/DeskSwitcher";
 import { Verify } from "@/sections/Verify";
 import { Privacy } from "@/sections/Privacy";
+import { Audit } from "@/sections/Audit";
 
-const ids = ["top", "how", "rounds", "desks", "verify", "privacy"] as const;
+const ids = ["top", "how", "rounds", "desks", "verify", "privacy", "audit"] as const;
 
 const GROUPS: GlassNavGroup[] = [
   {
@@ -23,6 +24,7 @@ const GROUPS: GlassNavGroup[] = [
       { id: "desks", label: "Desk switcher", href: "#desks", icon: <Users /> },
       { id: "verify", label: "Verify with your wallet", href: "#verify", icon: <BadgeCheck /> },
       { id: "privacy", label: "Privacy model", href: "#privacy", icon: <EyeOff /> },
+      { id: "audit", label: "Audit the access list", href: "#audit", icon: <ListChecks /> },
     ],
   },
 ];
@@ -126,6 +128,7 @@ export function App() {
           <DeskSwitcher />
           <Verify />
           <Privacy />
+          <Audit />
           <footer className="num border-t border-hair py-10 text-xs text-muted">
             Nettle · BNB Chain testnet (97) · sample data in preview mode
           </footer>
