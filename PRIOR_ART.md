@@ -15,6 +15,15 @@ Both encrypt borrower positions. Both read prices from a public oracle. Neither 
 
 This is a different problem: a single clearing price for one auction. It is not a netting of obligations between parties.
 
+## Nearest neighbours in this hackathon
+
+- **`zaku`** (`RaphaelC4/zaku`, Zama track): a bilateral dark pool for naira/USDT on BSC testnet. It matches orders between two sides; Nettle nets obligations that already exist across many parties. Bilateral matching, not multilateral netting, and the closest entry we know of.
+- **`SQKhanh/hq-ciphersettle`** (NEAR Intents track): a B2B invoice and settlement router. A different track and a different mechanism.
+
+## More sealed-bid auctions in this field
+
+Six sealed-bid entries name this hackathon: `sealedbid-bsc`, `veilclear`, `sealed-bid-fhe`, `blindbid-zama-bnb`, `bidseal-bnb-privacy`, and `sealedlaunch` (on Flap). Like the Season 7 bounty, they solve one clearing price for one auction, not netting between parties. We know them only from the build brief's field survey of 19 December.
+
 ## Confidential trading venues
 
 - **Confidential Buybacks** (prior Zama winner): a dark-pool venue.
