@@ -2,6 +2,8 @@
 
 **BNB Privacy Hackathon · Zama track (Confidential Onchain Finance) · BNB Smart Chain testnet (chain 97)**
 
+Live preview (sample data, bannered; contracts not yet deployed to chain 97): https://nettle-orpin.vercel.app · How each hackathon criterion is answered: [`JUDGING.md`](JUDGING.md)
+
 Several desks owe each other money. Each submits its obligations **encrypted**. The contract reconciles both sides' books, computes what everyone nets to, and settles only the net positions. No desk, observer, or operator ever learns who owed whom what.
 
 ---
@@ -60,9 +62,9 @@ Two reasons survive on a chain where settlement is already instant, final and ch
 | Round proposer | Nothing beyond the observer view | Everything else |
 | Settlement counterparty | That a transfer occurred | Its amount |
 
-**The proposer holds no authority.** `createRound` records a proposer address and nothing is gated on it: every lifecycle step — `accept`, `submitRow`, `reconcileRow`, `finalizeReconciliation`, `computeNet`, `payIn`, `finalizePayIn`, `payOut`, `expire` — is callable by anyone. Members must `accept` before submission opens, so proposing a round padded with controlled addresses gains nothing: the real desk simply never accepts.
+**The proposer holds no authority.** `createRound` records a proposer address and nothing is gated on it. `accept` and `submitRow` are callable only by the member itself (`msg.sender`); every other step — `reconcileRow`, `finalizeReconciliation`, `computeNet`, `payIn`, `finalizePayIn`, `payOut`, `refund`, `expire` — is callable by anyone. (The storage field and `operatorOf` getter keep the historical name `operator`; it grants nothing.) Members must `accept` before submission opens, so proposing a round padded with controlled addresses gains nothing: the real desk simply never accepts.
 
-**Residual leak, stated plainly.** Each member's net is derived solely from its own two rows, so computing it reveals nothing new to its owner. But if `publishTotals` is enabled, a coalition controlling all but two members can subtract its own obligations from the published gross and recover the remaining pair's amount exactly. `MIN_MEMBERS = 4` and mandatory acceptance are what bound that; `publishTotals` is opt-in per round for exactly this reason.
+**Residual leak, stated plainly.** Each member's net is derived solely from its own two rows, so computing it reveals nothing new to its owner. But if `publishTotals` is enabled, a coalition controlling all but two members can subtract what it knows from the published gross and learn the remaining pair's total, and, by combining `totalNet` with its own nets, often each direction as well ([`LEAKAGE.md`](LEAKAGE.md) R1). `MIN_MEMBERS = 4` and mandatory acceptance are what bound that; `publishTotals` is opt-in per round for exactly this reason.
 
 ---
 
@@ -75,6 +77,36 @@ Two reasons survive on a chain where settlement is already instant, final and ch
 | A desk stalls a round by never submitting | **Possible.** Bounded by the phase deadline — anyone may `expire` the round after it passes. |
 | A desk griefs by submitting a deliberate mismatch | **Possible, and only provable to its counterparty** — the public result is the aggregate bit alone, so observers learn that a round failed, not who caused it. |
 
+### Trust boundary
+
+| The contract guarantees | The desk keeps |
+|---|---|
+| Reconciliation of both books under encryption | Its identity and who controls its address |
+| Net arithmetic (two accumulators, no wrapped intermediate ever granted) | Which counterparties it transacts with, and which rounds it accepts |
+| ACL scoping: each handle readable only by its named owners | Off-chain dispute resolution (a mismatch is only provable to the counterparty) |
+| Clamps and caps (`MAX_OBLIGATION`, `MIN_MEMBERS`, `MAX_MEMBERS`) | Its own keys and the amounts it chooses to report |
+| KMS-proven reveals (`FHE.checkSignatures`) | Whether to enable `publishTotals` (by declining to accept) |
+| Phase deadlines and exact refunds | |
+
+Anything not in the left column is not enforced on chain. The testnet token `TestUSD` has an open mint with a cleartext amount; it reverts `WrongChain(uint256)` at deploy unless the chain id is 97 or 31337 (`test/TestUSD.t.sol::test_constructor_refusesOtherChains`), so that demo-only trust path cannot be deployed on mainnet.
+
+### Every phase has an exit
+
+Derived from `src/Nettle.sol`; `test/NettleRound.t.sol::test_expire_allPhases` runs `expire` from all 12 phases past the deadline.
+
+| Phase | Who moves it forward | If nobody does | Funds held |
+|---|---|---|---|
+| Proposed | Each member's own `accept` | `expire` after the deadline, by anyone, to Failed | No |
+| Submitting | Each member's own `submitRow` (two rows) | `expire` to Failed | No |
+| Reconciling | Anyone, `reconcileRow` per debtor | `expire` to Failed | No |
+| RevealPending | Anyone, `finalizeReconciliation` with the KMS proof | `expire` to Failed | No |
+| Netting | Anyone, `computeNet` per member | Not expirable; every step is permissionless and takes no funds | No |
+| PayingIn | Anyone, `payIn` per member | `expire` to Refunding, or straight to Unwound if nobody paid in | Yes, once a pay-in lands |
+| PaymentRevealPending | Anyone, `finalizePayIn` with the KMS proof | `expire` to Refunding, or straight to Unwound if nobody paid in | Yes |
+| PayingOut | Anyone, `payOut` per member | Not expirable; every payout is permissionless and fully funded by the pool | Yes |
+| Refunding | Anyone, `refund` per paid-in member (exactly what the pool received) | Not expirable; permissionless and fully funded by the pool | Yes |
+| Settled, Unwound, Failed | Terminal | | No |
+
 ---
 
 ## Maturity
@@ -86,8 +118,10 @@ Two reasons survive on a chain where settlement is already instant, final and ch
 | Settlement via ERC-7984 (`payIn` / `payOut` / refund-unwind) | **Real in code, never broadcast** — no funded key yet |
 | Local cost measurements | **Recorded** — `@fhevm/forge` stack, numbers above |
 | Chain-97 cost measurements | **Not run** — blocked on a funded deployer key |
-| Live demo site | **Not built** |
-| Parity vector tying `sim/nettle_sim.py` to the contract | **Not built** |
+| Live demo site | **Preview live (sample data)** — https://nettle-orpin.vercel.app; live data shows "available after testnet deploy" |
+| Parity vector tying `sim/nettle_sim.py` to the contract | **Real** — `test/NettleParity.t.sol::test_parity_simVectors`, 12 frozen cases from `test/vectors/sim_vectors.json`, equal to the unit |
+| Testnet-only guard on the open-mint token | **Real** — `test/TestUSD.t.sol::test_constructor_refusesOtherChains` |
+| On-chain ACL audit (`scripts/audit-acl.ts`, and in the site) | **Real locally** on recorded events from a settled 5-desk round; live run on chain 97 after deploy |
 
 ---
 
@@ -114,21 +148,28 @@ Multilateral netting is absent from both the prior Zama winner set and this hack
 | Per-pair match is readable only by the two parties | `src/Nettle.sol` `reconcileRow` — `FHE.allow(m, debtor)` and `FHE.allow(m, creditor)`, nothing else |
 | Nets are readable only by their owner | `src/Nettle.sol` `computeNet` — `FHE.allow(nd, p)` / `FHE.allow(nc, p)` |
 | Aggregate reveal is KMS-proven, not asserted | `src/Nettle.sol` `finalizeReconciliation` — `FHE.checkSignatures` before the phase moves |
+| The access list is exactly what we say | `npx tsx scripts/audit-acl.ts --file web/src/audit/recorded-31337.json` replays the ACL events of a settled 5-desk round and checks `PER_MEMBER_EXACT` (14 grants per desk), `NO_OUTSIDER_GRANTS` and `PUBLIC_SET_SIZE` (4): currently 5x14/14, 70 pairs, 0 outsiders, 4 public, exit 0. After deploy, `--live --round <r>` runs the same audit on chain 97 from public logs |
+| The contract equals the simulation to the unit | `forge test --match-test test_parity_simVectors`; vectors regenerate with `python sim/export_vectors.py` |
+| The open-mint token cannot be deployed on mainnet | `forge test --match-test test_constructor_refusesOtherChains` |
 | Cost figures are derived, not guessed | [`docs/costs.md`](docs/costs.md) states the method, the fresh-deployment correction, and two figures it corrected in public |
 
 ---
 
 ## Tests
 
-80 test functions across 12 files: round lifecycle (19), reconciliation (12), submission (10), settlement (10), netting (9), properties (4), ACL scoping (2), cost (3), probe (4), plus smoke, isolation and token tests.
+83 test functions across 14 files: round lifecycle (19), reconciliation (12), submission (10), settlement (10), netting (9), token (5), properties (4), probe (4), cost (3), ACL scoping (2), isolation (2), parity (1), ACL export (1), smoke (1).
 
-Last run: _to be filled by the next full `forge test` run_ — Foundry is not installed in the environment this README was written from, so no pass/fail count is claimed here.
+Last run: 83 passed, 0 failed (14 suites), 2026-12-20.
 
 ```bash
 npm install            # .npmrc sets legacy-peer-deps
 forge test -vv
 forge test --match-contract NettleCost -vv    # reproduces the gas table above
 python3 sim/nettle_sim.py                     # reproduces the arithmetic check
+forge test --match-test test_parity_simVectors            # contract equals simulation, 12 cases
+forge test --match-test test_constructor_refusesOtherChains  # TestUSD refuses any chain but 97 / 31337
+npx tsx scripts/audit-acl.ts --file web/src/audit/recorded-31337.json   # ACL audit, recorded round
+EXPORT_ACL=true forge test --match-test test_exportRecordedAclEvents    # regenerate the recorded file
 ```
 
 ---
@@ -149,5 +190,6 @@ Chain-97 protocol addresses resolve from `block.chainid` via `ZamaBscConfig`; no
 
 - [`docs/superpowers/specs/2026-12-17-nettle-design.md`](docs/superpowers/specs/2026-12-17-nettle-design.md) — design and trust boundary
 - [`docs/costs.md`](docs/costs.md) — cost probe method and results
+- [`JUDGING.md`](JUDGING.md) — the five criteria, mapped to files, tests and commands
 - [`NETTLE_BRIEF.md`](NETTLE_BRIEF.md) — build brief, field survey, prior art, rules compliance
 - `docs/superpowers/plans/` — contracts, site, submission and schedule plans
