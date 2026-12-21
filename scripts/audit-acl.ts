@@ -33,7 +33,7 @@ async function loadInput(): Promise<AuditInput> {
       nettle: d.nettle as Address,
       token: d.token as Address,
       round,
-      members: (r.members ?? d.members) as Address[],
+      members: (r.members ?? d.members ?? d.desks?.map((x: { address: Address }) => x.address)) as Address[],
       publishTotals: r.publishTotals ?? d.publishTotals ?? true,
       fromBlock: BigInt(r.fromBlock ?? d.deployBlock ?? 0),
       toBlock: BigInt(r.toBlock ?? latest),
