@@ -73,8 +73,8 @@ them, and Task 9 re-checks with the real functions (their op mix will differ fro
 
 Measured by `forge test --match-contract NettleCost -vv` (`test/NettleCost.t.sol`): `vm.lastCallGas().gasTotalUsed` of one
 top-level call (its own transaction under `isolate = true`), local fhevm-forge stack, `publishTotals = true` (worst case),
-MAX over all members of the round. A gasleft() delta agrees within 0.1%. Local-stack numbers; chain-97 numbers are still
-pending (below). Gas cap per transaction is 16,777,216; 70% is 11,744,051.
+MAX over all members of the round. A gasleft() delta agrees within 0.1%. Local-stack numbers; the chain-97 numbers are
+in "Nettle on chain 97" below. Gas cap per transaction is 16,777,216; 70% is 11,744,051.
 
 | function | n=4 | n=5 | n=8 | n=8 % of cap | budget (1.2 x n=5, scaled by n for O(n)) |
 |---|---|---|---|---|---|
@@ -89,7 +89,7 @@ pending (below). Gas cap per transaction is 16,777,216; 70% is 11,744,051.
 - `submitRow` and `reconcileRow` are O(n) (about 160k gas per extra member for each); `computeNet`, `payIn` and `payOut`
   do not depend on n. The most expensive call at n=8 is `submitRow` at 1.5M gas, far under the 70% bound, so `MAX_MEMBERS` stays 8.
 - The `finalize*` figures are the contract call only, and the ~26k is a cleartext-host lower bound: the local stack verifies KMS
-  signatures with its cleartext host, so signature verification on chain 97 (recovery per KMS signer) will cost more; the chain-97 run replaces them.
+  signatures with its cleartext host, so signature verification on chain 97 (recovery per KMS signer) costs more: about 380k (measured below).
 - The `submitRow` gas model omits `fromExternal` input-proof verification and the proof calldata, which add to real cost.
 - Against the probe model above (69.1k gas per independent op): `submitRow` at n=5 is 1.01M vs 1.18M predicted, and
   `reconcileRow` 0.81M vs 0.62M predicted (the real function also does ACL grants per pair).
@@ -118,20 +118,73 @@ npx tsx scripts/roundtrip.ts        # expected last line: roundtrip ok: 42
 forge script script/Probe.s.sol:ProbeOverLimit --rpc-url $BSC_TESTNET_RPC --broadcast --skip-simulation --gas-limit 12000000
 ```
 
-Table to fill in:
+### Results (run 2026-12-21, deployer `0x72956682DE99c6CFcfd3F6911A89730b467A810a`, 0.1 gwei)
 
-| call | gasUsed | status |
-|---|---|---|
-| deploy `OpProbe` | pending | pending |
-| `chainMin(10)` | pending | pending |
-| `chainMin(20)` | pending | pending |
-| `fanAdd(10)` | pending | pending |
-| `fanAdd(40)` (fresh probe) | pending | pending |
-| `opEq()` | pending | pending |
-| `opMinScalar()` | pending | pending |
-| `chainMin(40)` (over-limit demo) | pending | expected revert |
+OpProbe `0xbdfd87eD1d71b4A45eFfE2a8212A655Fc7dE3642`, fresh probe for `fanAdd(40)` `0x7a15dB379df363B096f47338421E3DFf31E04D19`.
+Receipts: `broadcast/Probe.s.sol/97/run-latest.json`.
 
-Then recompute chained and independent gas/op and re-run the sizing rule above with the chain-97 values.
+| call | gasUsed | status | tx |
+|---|---|---|---|
+| deploy `OpProbe` | 1,035,649 | success | `0x60cbae4add2a132d520da4ed0f7defd2dbacba60560b142f250221fd82c4c7de` |
+| `chainMin(10)` | 294,888 | success | `0x67b276c1d233b64a4d79fd4ca8e9b81640ce3e40e550a7fc97fbae30da9745fb` |
+| `chainMin(20)` | 454,809 | success | `0x4bde65b8580579fbcf5bcc6f49fdb5164dd238e542583aa851786d16e23bcd0a` |
+| `fanAdd(10)` | 727,202 | success | `0xb59ecb324bd5db93b7361a05680e88fe94ba4a0f59acbf81ac946c1769efc085` |
+| `fanAdd(40)` (fresh probe) | 2,718,996 | success | `0xc12db2ac17bb3778e4f6dae1e643c1bc63b766e4f124a2f065182da9a6b20df6` |
+| `opEq()` | 113,535 | success | `0xca6bb6f81c726ef4df2da7f48707599db52576b1d5eb1e54de84e41627f07473` |
+| `opMinScalar()` | 112,081 | success | `0x510be6f99e36df1130d30bb22bf9823817dfabbe76b0b9355c9cdda06879bb4b` |
+| `chainMin(40)` (over-limit demo) | not broadcast | reverts `HCUTransactionDepthLimitExceeded()` (`0xfc344870`) when forge simulates it against chain-97 state | none |
+
+- Chained: (454,809 − 294,888) / 10 = **16.0k gas per op** on chain 97 (local model 20.0k).
+- Independent: (2,718,996 − 727,202) / 30 = **66.4k gas per op** on chain 97 (local model 69.1k).
+- The depth limit is the same on chain 97 as locally: a 40-deep chain is refused by the HCU meter, not by gas.
+- Probe cost: 0.00068 tBNB in total.
+- Relayer round-trip (`scripts/roundtrip.ts`): encrypt 42, store it, user-decrypt → 42. It passed.
+
+### Nettle on chain 97 (deploy and seeded rounds, 2026-12-21)
+
+TestUSD `0xe8b31a4CfEFF20Ec50CA7F0452D3b303dD640012` and Nettle `0xf81Dd583820Ba69Ec8E5cef4C326b6dA7aD9D6A2`.
+`npx tsx scripts/seed-rounds.ts` recorded every transaction (phase, action, sender, hash, block, gasUsed) in
+`deployments/97.json`. Rounds use n = 5 with `publishTotals = true`. The table gives the max gasUsed over all calls,
+next to the local n=5 figure.
+
+| function | chain 97 (max) | calls | local n=5 | % of 16.78M cap |
+|---|---|---|---|---|
+| `submitRow` | 921,009 | 20 | 1,008,839 | 5.5% |
+| `reconcileRow` | 782,210 | 10 | 811,351 | 4.7% |
+| `computeNet` | 487,980 | 5 | 510,560 | 2.9% |
+| `payIn` | 583,492 | 5 | 612,621 | 3.5% |
+| `payOut` | 451,688 | 5 | 462,755 | 2.7% |
+| `finalizeReconciliation` | 379,795 | 2 | 26,060 | 2.3% |
+| `finalizePayIn` | 379,817 | 1 | 26,072 | 2.3% |
+| `createRound` | 479,663 | 2 | n/a | 2.9% |
+| `accept` | 74,328 | 10 | n/a | 0.4% |
+| TestUSD `mint` | 353,096 | 5 | n/a | 2.1% |
+| TestUSD `setOperator` | 46,174 | 5 | n/a | 0.3% |
+
+- The FHE-heavy functions cost 3–9% less on chain 97 than on the local stack.
+- `finalize*` costs about 380k gas, against the 26k local lower bound. The difference is real KMS signature verification
+  (`FHE.checkSignatures`), as predicted above.
+- Scaled by the chain-97/local ratio for `submitRow` (0.913), the n=8 worst case is about 1.37M gas, or 8.2% of the cap.
+  **`MAX_MEMBERS` stays 8.**
+
+| what | txs | gas | tBNB at 0.1 gwei |
+|---|---|---|---|
+| deploy TestUSD + Nettle | 2 | 4,492,753 | 0.00045 |
+| setup (5 × mint, 5 × setOperator) | 10 | 1,967,001 | 0.00020 |
+| round 0, settled (blocks 149833772–149834920) | 38 | 21,027,088 | 0.00210 |
+| round 1, failed at reconciliation (blocks 149834926–149835990) | 22 | 13,433,229 | 0.00134 |
+
+A full five-desk settlement costs about **0.0021 tBNB**: 38 transactions, about 21M gas in total.
+
+Notes:
+- Some reads from `https://bsc-testnet-rpc.publicnode.com` returned `eth_gasPrice = 0`. A transaction priced from that
+  (1 wei) sits in the mempool forever. `script/Deploy.s.sol` is therefore run with `--with-gas-price 100000000`, and
+  `scripts/seed-rounds.ts` signs every transaction at an explicit 0.1 gwei.
+- `scripts/verify-live.ts` re-checks the seeded rounds read-only. It checks the phases, public totals 4,200,000 / 180,000
+  tUSD, desk A reading its own net (80,000), and desk B being refused (`docs/decryption-refusal.md`). Run on 2026-12-21: all passed.
+- `npx tsx scripts/audit-acl.ts --live --round 0` reads the ACL events on chain 97 for round 0's block range. Each of the
+  5 members has 14/14 decryptable handles, 70 pairs in total, with 0 outsiders and 4 public handles. Exit 0, the same
+  result as the local recording (`web/src/audit/recorded-31337.json`).
 
 ## SDK note
 
