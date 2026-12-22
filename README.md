@@ -26,6 +26,7 @@ What that attacker can try, and what happens. Every row points to evidence that 
 | Read another desk's net with its own valid key | **Refused.** The access list grants each net only to its owner | Recorded verbatim on chain 97: [`docs/decryption-refusal.md`](docs/decryption-refusal.md). Try it in the site's desk switcher. Repeat it with one `cast call` (in the doc) |
 | Read the books from calldata or state on BscScan | **Nothing to read.** Rows go on chain as ciphertext handles plus an input proof | Desk A's [debtor row](https://testnet.bscscan.com/tx/0xc3e9fc94d91686d845b601d54fa6eacde7b7bb8ff1bd59571cbff4b3ccc1c2e1): five 32-byte handles, no amounts |
 | Learn who is a debtor from the settlement transfers | **Nothing to learn.** Every desk makes one `payIn` and gets one `payOut`, with encrypted amounts. A creditor pays in an encrypted zero; a debtor is paid out an encrypted zero | `src/Nettle.sol` `payIn` / `payOut`. Round 0: 5 pay-ins and 5 pay-outs ([`deployments/97.json`](deployments/97.json)) |
+| Tell debtors from creditors by the gas they pay | **Same gas.** In round 0, `payIn` cost 542,535 gas for desk B (owes), desk C (is owed) and desk D (owes). The same holds for `reconcileRow`, `computeNet` and `payOut`. Only the first and last callers of a step differ, and call order is public | `npx tsx scripts/gas-by-direction.ts` re-derives it from the receipts (offline). The sample is small: one creditor sits between the first and last callers |
 | Find anyone else holding a decrypt grant | **None exists.** All 70 grants in round 0 go to the 5 members; 0 go to outsiders | Live ACL audit: the site's **Audit → Run live on BSC testnet**, or `BSC_TESTNET_RPC=https://97.rpc.thirdweb.com npx tsx scripts/audit-acl.ts --live --round 0` |
 | Under-report what it owes, to pay less | **Impossible to hide.** Both sides submit, and the books are compared under encryption; one wrong entry fails the round | Round 1 on chain 97: desk C's entry was off by **one unit** (0.000001 tUSD). The round [failed at reconciliation](https://testnet.bscscan.com/tx/0xc75033796516836ca5817c1ac255665f39f6602ae0c2ad3e2768254b7014eed0), and no net was computed or moved |
 | Claim the books matched when they did not | **Rejected.** The phase only moves on a KMS-signed decryption of the encrypted result | `FHE.checkSignatures` in `finalizeReconciliation`; `test/NettleReconcile.t.sol::test_finalize_badProofReverts`, `test_finalize_flippedCleartextReverts` |
@@ -97,6 +98,7 @@ From the receipts of the seeded rounds (`deployments/97.json`). n = 5, `publishT
 | No pre-select intermediate is ever exposed | `grep -n 'FHE.allow\|makePubliclyDecryptable' src/Nettle.sol`: the `debit` / `credit` locals in `computeNet` appear in no grant |
 | The arithmetic is right under uint64 wrap | `python3 sim/nettle_sim.py`: 20,000 randomised trials with 4–8 parties and zero invariant violations |
 | The contract equals the simulation to the unit | `forge test --match-test test_parity_simVectors` (12 frozen cases) |
+| Gas does not tell debtors from creditors | `npx tsx scripts/gas-by-direction.ts`: compares round 0's receipts by side, offline, exit 0 |
 | The open-mint token cannot reach mainnet | `forge test --match-test test_constructor_refusesOtherChains` |
 
 ---
@@ -200,6 +202,7 @@ Derived from `src/Nettle.sol`. `test/NettleRound.t.sol::test_expire_allPhases` r
 
 ## Corrected results
 
+- **2026-12-22, "no prior Zama winner does netting".** Reading the prior winners' code showed Ghostlend's GhostGate, which nets a pool's deposit and withdrawal intents under encryption. The claim is now narrowed to what is actually new: multilateral netting between independent parties, with both sides of each obligation reconciled.
 - **2026-12-21, who refuses a cross-desk decryption.** The first draft of the refusal record called it the relayer's answer. Tracing the message into the SDK showed it comes from the SDK's on-chain ACL pre-check, before the relayer is contacted. The doc, the site label and this README now say so.
 - **2026-12-19, the collusion residual** (commit `15f7406`). LEAKAGE.md first said a coalition of all but two members learns only the remaining pair's total. With `totalNet` published it can often also recover each direction. R1 was corrected to say so.
 - **The cost probe** ([`docs/costs.md`](docs/costs.md)). An early `fanAdd(40)` reused one probe contract and read about 40% low (58.9k gas per op). Re-measured on fresh deployments, the figure was corrected; on chain 97 it is 66.4k.
@@ -210,13 +213,14 @@ Derived from `src/Nettle.sol`. `test/NettleRound.t.sol::test_expire_allPhases` r
 
 | Existing work | What it does | What Nettle does differently |
 |---|---|---|
-| Ghostlend (Zama Season 3) | Confidential lending and leverage; encrypts borrower positions | Nettle is not a lending protocol; it nets mutual obligations between peers |
+| Ghostlend (Zama Season 3, Builder track 2nd) | Confidential lending and leverage. Its **GhostGate** nets a pool's encrypted deposit intents against its withdrawal intents and reveals only the net direction and amount | The closest prior netting. GhostGate nets one pool's in-flows against its out-flows, with no counterparties. Nettle nets obligations between independent desks, reconciles both sides of every pair, and settles each desk's own net |
+| Tessera (Zama Season 2) | A private settlement layer for institutions swapping tokenized real-world assets | Bilateral swap settlement, not netting of existing obligations; its repo had no decryption flow when we read it |
 | null402 (PL Genesis) | Agentic confidential lending; reveals one solvency bit | Shares the one-bit-reveal idea, applied to book reconciliation rather than solvency |
 | Zama Bounty S7 sealed-bid auction, and six sealed-bid entries in this hackathon | Encrypted bids, one clearing price | Nettle has no auction and no price discovery; the obligations already exist |
 | `zaku` (this hackathon, Zama track) | A bilateral dark pool for naira/USDT | Bilateral matching, not multilateral netting |
 | DripPay, PrivacyPad, Cifra, Vesper | Payroll, a launchpad, invoice factoring, wrappers | Different primitives; none touches the clearing layer |
 
-Multilateral netting is absent from both the prior Zama winner set and this hackathon's field ([`PRIOR_ART.md`](PRIOR_ART.md)).
+Netting already appears once among Zama's winners: Ghostlend's GhostGate nets one pool's flows. Multilateral netting of obligations between independent parties, with two-sided reconciliation, appears in neither the prior winner set nor this hackathon's field, as far as we found ([`PRIOR_ART.md`](PRIOR_ART.md); we read the winners' repositories on 2026-12-22).
 
 ---
 
@@ -227,6 +231,7 @@ npm install                                   # .npmrc sets legacy-peer-deps
 forge test -vv                                # 83 tests, 14 suites; last run 2026-12-20: 83 passed, 0 failed
 forge test --match-contract NettleCost -vv    # the local gas table
 python3 sim/nettle_sim.py                     # the arithmetic check
+npx tsx scripts/gas-by-direction.ts           # gas paid by debtors vs creditors in round 0, offline
 npx tsx scripts/verify-live.ts                # re-checks the chain-97 rounds, read-only (uses the public demo desk keys)
 BSC_TESTNET_RPC=https://97.rpc.thirdweb.com npx tsx scripts/audit-acl.ts --live --round 0   # live ACL audit
 cd web && npm install && npx vitest run      # the site's 41 tests

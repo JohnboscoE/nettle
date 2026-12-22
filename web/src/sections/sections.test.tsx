@@ -286,8 +286,17 @@ describe("who it is for, and the attacker", () => {
   it("lists the attacker's attempts, with round 1's failed reveal linked on BscScan", async () => {
     const { Privacy } = await import("./Privacy");
     const { container } = render(<Privacy />);
-    expect(within(screen.getByTestId("attacks")).getAllByRole("listitem")).toHaveLength(5);
+    expect(within(screen.getByTestId("attacks")).getAllByRole("listitem")).toHaveLength(6);
     const reveal = DEPLOYMENT.rounds.find((r) => r.kind === "failed")!.txs.find((t) => t.action === "finalizeReconciliation")!;
     expect([...container.querySelectorAll("a")].map((a) => a.href)).toContain(`https://testnet.bscscan.com/tx/${reveal.hash}`);
+  });
+});
+
+describe("gas by direction", () => {
+  it("reads equal pay-in gas for a desk that owes and one that is owed from the round 0 receipts", async () => {
+    const { payInGasBySide, Privacy } = await import("./Privacy");
+    expect(payInGasBySide()).toEqual({ owes: 542535, owed: 542535 });
+    render(<Privacy />);
+    expect(screen.getByTestId("attacks")).toHaveTextContent("Same gas: pay-in cost 542,535 for a desk that owes and for one that is owed");
   });
 });

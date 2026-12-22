@@ -186,6 +186,24 @@ Notes:
   5 members has 14/14 decryptable handles, 70 pairs in total, with 0 outsiders and 4 public handles. Exit 0, the same
   result as the local recording (`web/src/audit/recorded-31337.json`).
 
+## Does gas reveal direction?
+
+`npx tsx scripts/gas-by-direction.ts` reads round 0's receipts from `deployments/97.json` (offline) and groups the gas of each
+per-member step by whether the desk is a net debtor (A, B, D) or a net creditor (C, E). Run 2026-12-22, exit 0:
+
+| Step | A, owes (first) | B, owes | C, is owed | D, owes | E, is owed (last) |
+|---|---|---|---|---|---|
+| `reconcileRow` | 763,029 | 745,929 | 745,929 | 745,929 | 782,198 |
+| `computeNet` | 462,444 | 419,906 | 419,906 | 419,906 | 487,980 |
+| `payIn` | 583,492 | 542,535 | 542,535 | 542,535 | 578,804 |
+| `payOut` | 451,688 | 434,588 | 434,588 | 434,588 | 441,722 |
+
+Between the first and the last caller, a debtor and a creditor pay the same gas to the unit. The first and the last differ
+because of where they fall in the order, which is public: the last call of each step also moves the round to its next phase.
+Limits: one round, and only one creditor (C) falls between the first and last callers, so this is a check on one comparison
+per step, not a statistical result. `submitRow` is left out: every desk submits both rows whatever its direction, and its
+gas varies by tens of units with the bytes of the ciphertext inputs.
+
 ## SDK note
 
 `@zama-fhe/relayer-sdk` 0.4.5 is marked deprecated on npm ("use @zama-fhe/sdk instead"). The plan keeps 0.4.5 for
