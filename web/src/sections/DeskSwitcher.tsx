@@ -75,7 +75,7 @@ function ActionButton({ busy, onClick, children }: { busy: boolean; onClick: () 
       className="inline-flex min-h-10 items-center gap-2 rounded-full border border-hair bg-net/10 px-4 text-sm text-net hover:bg-net/15 disabled:opacity-60"
     >
       {busy ? <RotateCw className="h-4 w-4 animate-spin" aria-hidden="true" /> : <KeyRound className="h-4 w-4" aria-hidden="true" />}
-      {busy ? "Asking the relayer…" : children}
+      {busy ? "Asking the relayer… (first time: loading the decryption library, up to a minute)" : children}
     </button>
   );
 }

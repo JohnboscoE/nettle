@@ -30,7 +30,10 @@ export interface FheClient {
   userDecrypt(handles: Hex[], contract: Address, signer: DecryptSigner): Promise<Outcome<Record<Hex, Clear>>>;
 }
 
-export const TIMEOUT_MS = 15_000;
+/** Budget for one relayer request (measured on chain 97: a user-decrypt round trip takes several seconds, sometimes >15 s). */
+export const TIMEOUT_MS = 30_000;
+/** Budget for the one-time SDK load: ~5 MB of WASM plus the network's FHE public key, on a cold connection. */
+export const LOAD_TIMEOUT_MS = 60_000;
 
 /** relayer-sdk 0.4.5 ships no BSC preset; these are the chain-97 values from scripts/lib/fhe.ts (copied, not imported). */
 export const BSC_TESTNET_FHE_CONFIG = {
@@ -96,13 +99,17 @@ const toClear = (r: Record<string, unknown>): Record<Hex, Clear> =>
 const PERMIT_DAYS = 1;
 type Permit = { keypair: { publicKey: string; privateKey: string }; start: number; signature: Hex };
 
-export function fheClientFrom(getInstance: () => Promise<SdkInstance>, timeoutMs = TIMEOUT_MS): FheClient {
+export function fheClientFrom(
+  getInstance: () => Promise<SdkInstance>,
+  timeoutMs = TIMEOUT_MS,
+  loadTimeoutMs = LOAD_TIMEOUT_MS,
+): FheClient {
   // One signed permit per (user, contract), valid PERMIT_DAYS: a judge signs once to try every desk's net.
   const permits = new Map<string, Permit>();
   return {
     async publicDecrypt(handles) {
       try {
-        const inst = await withTimeout(getInstance(), timeoutMs);
+        const inst = await withTimeout(getInstance(), loadTimeoutMs);
         const res = await withTimeout(inst.publicDecrypt(handles), timeoutMs);
         return { kind: "ok", value: toClear(res.clearValues) };
       } catch (e) {
@@ -112,7 +119,7 @@ export function fheClientFrom(getInstance: () => Promise<SdkInstance>, timeoutMs
 
     async userDecrypt(handles, contract, signer) {
       try {
-        const inst = await withTimeout(getInstance(), timeoutMs);
+        const inst = await withTimeout(getInstance(), loadTimeoutMs);
         const user = signer.kind === "local" ? privateKeyToAccount(signer.privateKey).address : signer.account;
         const cacheKey = `${user}:${contract}`.toLowerCase();
         let permit = permits.get(cacheKey);

@@ -38,12 +38,17 @@ describe("FheClient", () => {
     expect(classify({ cause: { code: 4001 } })).toEqual({ kind: "declined" });
   });
 
-  it("fheClient times out after 15s", async () => {
+  it("fheClient times out after 30s on a relayer request", async () => {
     vi.useFakeTimers();
     try {
       const c = fheClientFrom(async () => fakeSdk({ publicDecrypt: () => new Promise(() => {}) }));
       const p = c.publicDecrypt([HANDLE]);
-      await vi.advanceTimersByTimeAsync(15_000);
+      await vi.advanceTimersByTimeAsync(29_000);
+      let settled = false;
+      p.then(() => { settled = true; });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1_000);
       const out = await p;
       expect(out.kind).toBe("unavailable");
       expect(out.kind === "unavailable" && out.raw).toContain("timeout");
