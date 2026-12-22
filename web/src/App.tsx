@@ -34,7 +34,7 @@ const BRAND = {
   tagline: "Confidential netting",
   mark: <span className="num text-sm font-semibold">N</span>,
 };
-const ACCOUNT = { name: "Testnet · chain 97", detail: "sample data", initials: "97" };
+const ACCOUNT = { name: "Testnet · chain 97", detail: "live", initials: "97" };
 
 function useActiveSection() {
   const [active, setActive] = useState<string>("top");
@@ -130,7 +130,7 @@ export function App() {
           <Privacy />
           <Audit />
           <footer className="num border-t border-hair py-10 text-xs text-muted">
-            Nettle · BNB Chain testnet (97) · sample data in preview mode
+            Nettle · BNB Chain testnet (97) · live demo with public throwaway desk keys
           </footer>
         </main>
       </div>

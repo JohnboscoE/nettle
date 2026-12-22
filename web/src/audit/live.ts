@@ -13,7 +13,8 @@ export const ACL_ADDRESS_97: Address = "0x9Adac873Ae2f737AF011f0778305Cff0B220ac
 export const ALLOWED_EVENT = parseAbiItem("event Allowed(address indexed caller, address indexed account, bytes32 handle)");
 export const ALLOWED_FOR_DECRYPTION_EVENT = parseAbiItem("event AllowedForDecryption(address indexed caller, bytes32[] handlesList)");
 
-const CHUNK = 5000n;
+// Inclusive ranges of 1,000 blocks: the most the public RPCs that still serve old logs accept (97.rpc.thirdweb.com).
+const CHUNK = 1000n;
 
 export async function fetchLiveAuditInput(opts: {
   client: PublicClient;

@@ -1,6 +1,7 @@
 // Re-run the ACL audit.
 //   npx tsx scripts/audit-acl.ts --file web/src/audit/recorded-31337.json
-//   BSC_TESTNET_RPC=... npx tsx scripts/audit-acl.ts --live --round 0
+//   BSC_TESTNET_RPC=https://97.rpc.thirdweb.com npx tsx scripts/audit-acl.ts --live --round 0
+//   (use an RPC that keeps old logs: publicnode prunes them within hours; thirdweb serves them in 1,000-block ranges)
 import { readFileSync, existsSync } from "node:fs";
 import { createPublicClient, http, type Address } from "viem";
 import { bscTestnet } from "viem/chains";

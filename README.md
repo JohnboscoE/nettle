@@ -2,7 +2,7 @@
 
 **BNB Privacy Hackathon · Zama track (Confidential Onchain Finance) · BNB Smart Chain testnet (chain 97)**
 
-Live preview (sample data, bannered; contracts not yet deployed to chain 97): https://nettle-orpin.vercel.app · How each hackathon criterion is answered: [`JUDGING.md`](JUDGING.md)
+Live demo on BSC testnet: https://nettle-orpin.vercel.app. Both demo rounds ran on chain 97 on 2026-12-21: TestUSD [`0xe8b31a4C…0012`](https://testnet.bscscan.com/address/0xe8b31a4CfEFF20Ec50CA7F0452D3b303dD640012) and Nettle [`0xf81Dd583…D6A2`](https://testnet.bscscan.com/address/0xf81Dd583820Ba69Ec8E5cef4C326b6dA7aD9D6A2), both source-verified on Sourcify (exact match). Every transaction is listed in [`deployments/97.json`](deployments/97.json). How each hackathon criterion is answered: [`JUDGING.md`](JUDGING.md)
 
 Several desks owe each other money. Each submits its obligations **encrypted**. The contract reconciles both sides' books, computes what everyone nets to, and settles only the net positions. No desk, observer, or operator ever learns who owed whom what.
 
@@ -115,13 +115,14 @@ Derived from `src/Nettle.sol`; `test/NettleRound.t.sol::test_expire_allPhases` r
 |---|---|
 | Netting arithmetic, two-accumulator design | **Real** — implemented, covered by the test suite |
 | Two-sided reconciliation with KMS-proven reveal | **Real** — `FHE.checkSignatures` gates the phase transition |
-| Settlement via ERC-7984 (`payIn` / `payOut` / refund-unwind) | **Real in code, never broadcast** — no funded key yet |
+| Settlement via ERC-7984 (`payIn` / `payOut` / refund-unwind) | **Real on chain 97.** Round 0 settled with 5 pay-ins and 5 pay-outs (`deployments/97.json`). Refund and unwind are covered by the test suite only |
 | Local cost measurements | **Recorded** — `@fhevm/forge` stack, numbers above |
-| Chain-97 cost measurements | **Not run** — blocked on a funded deployer key |
-| Live demo site | **Preview live (sample data)** — https://nettle-orpin.vercel.app; live data shows "available after testnet deploy" |
+| Chain-97 cost measurements | **Recorded.** [`docs/costs.md`](docs/costs.md), "Nettle on chain 97": every function stays under 6% of the gas cap, and a full 5-desk settlement costs 0.0021 tBNB |
+| Live demo site | **Live.** https://nettle-orpin.vercel.app reads the phases from the contract, decrypts through the Zama relayer with public demo desk keys, and links every transaction to BscScan. A judge's own wallet is checked against the access list at zero gas |
 | Parity vector tying `sim/nettle_sim.py` to the contract | **Real** — `test/NettleParity.t.sol::test_parity_simVectors`, 12 frozen cases from `test/vectors/sim_vectors.json`, equal to the unit |
 | Testnet-only guard on the open-mint token | **Real** — `test/TestUSD.t.sol::test_constructor_refusesOtherChains` |
-| On-chain ACL audit (`scripts/audit-acl.ts`, and in the site) | **Real locally** on recorded events from a settled 5-desk round; live run on chain 97 after deploy |
+| On-chain ACL audit (`scripts/audit-acl.ts`, and in the site) | **Real on chain 97.** Round 0: 5 × 14/14, 0 outsiders, 4 public handles, identical to the local recording |
+| Cross-desk refusal | **Real, recorded verbatim** in [`docs/decryption-refusal.md`](docs/decryption-refusal.md). It comes from the SDK's on-chain ACL check (`persistAllowed`), before Zama's relayer is contacted |
 
 ---
 

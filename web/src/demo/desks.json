@@ -1,0 +1,31 @@
+{
+  "_notice": "PUBLIC DEMO KEYS. These five BSC-testnet keys are published on purpose so anyone can act as a desk. They hold no real value. Their secrecy does not protect the nets; the on-chain access list does. Never reuse them.",
+  "chainId": 97,
+  "desks": [
+    {
+      "label": "Desk A",
+      "address": "0xF9Cf31F4F2B1DE450ff2FD9Fd648B9527EB70b7a",
+      "privateKey": "0x6fd9c915a4874ab14c813cb35d7df49dadf498e82b110248a76b4d3e42ef6d17"
+    },
+    {
+      "label": "Desk B",
+      "address": "0x6DDB7ceE8dfCaEfD9137BA1015CB9B72dD8641FF",
+      "privateKey": "0xaa0baf335ae49a8d92e396193dd9d256ceefdb5ba826f20c458c130e50a6a3cf"
+    },
+    {
+      "label": "Desk C",
+      "address": "0x0C9F26C1aAad960BfF3D2e2e4bBD520873814a3D",
+      "privateKey": "0x05add64aaba48b367a7689bb4fadc388c3acd86fee67924a5f203d63209025b5"
+    },
+    {
+      "label": "Desk D",
+      "address": "0x5595Eb30840a412e404386ce4198d73747258b70",
+      "privateKey": "0xd0cb526363666c1f69fcf27ec1711589134fe540eea214c2179ba77116beb593"
+    },
+    {
+      "label": "Desk E",
+      "address": "0x4236B8e8e9b58a3745611c582cD06854F05E9d04",
+      "privateKey": "0xa48046e2fd515901623892d4e43b78e43fc51770f54b066d8bdcbfaa82875e66"
+    }
+  ]
+}

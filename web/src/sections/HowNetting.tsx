@@ -105,7 +105,7 @@ export function HowNetting() {
         <Card>
           <div className="mb-3 flex items-center justify-between gap-2">
             <h3 className="text-sm font-medium text-gross">Gross: who owes whom</h3>
-            <Sample />
+            <Sample label="seed input" />
           </div>
           <div className="overflow-x-auto">
             <table className="num w-full border-collapse text-center text-[13px]">
@@ -132,12 +132,15 @@ export function HowNetting() {
             </table>
           </div>
           <p className="num mt-3 text-sm text-gross">gross {formatUsd(GROSS)}</p>
+          <p className="mt-2 text-xs leading-relaxed text-muted">
+            The books the seed script encrypted and submitted for round 0. On chain these entries exist only as ciphertexts.
+          </p>
         </Card>
 
         <Card>
           <div className="mb-3 flex items-center justify-between gap-2">
             <h3 className="text-sm font-medium text-net">Net: what actually moves</h3>
-            <Sample />
+            <Sample label="from the input" />
           </div>
           <ul className="num space-y-2 text-[13px]">
             {DESKS.map((d) => {
@@ -153,6 +156,9 @@ export function HowNetting() {
             })}
           </ul>
           <p className="num mt-3 text-sm text-net">moved {formatUsd(TOTAL_NET)}</p>
+          <p className="mt-2 text-xs leading-relaxed text-muted">
+            Worked out here from the input. The desk switcher below decrypts each desk&apos;s net as the chain computed it.
+          </p>
         </Card>
       </div>
     </section>

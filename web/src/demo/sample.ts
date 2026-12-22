@@ -1,4 +1,4 @@
-/** Sample data for preview mode. Everything derived (nets, gross) is computed from the matrix. */
+/** The demo books (the matrix the seed script encrypted for round 0) and shared copy. Nets and gross are derived from the matrix. */
 export const DESKS = ["A", "B", "C", "D", "E"] as const;
 export type Desk = (typeof DESKS)[number];
 
@@ -104,6 +104,6 @@ export const COPY = {
   thesis:
     "These demo keys are public on purpose. Their secrecy is not what protects the nets — the on-chain access list is. Try it with your own wallet below.",
   banner:
-    "Preview · sample data. The contracts are built and tested (83 tests); testnet deployment comes next, and then every number here is decrypted live.",
+    "Live on BNB Chain testnet (97). Both demo rounds ran on chain on 21 Dec 2026: phases are read from the contract, every transaction links to BscScan, and every decryption here is a real request.",
   hero: "Five desks owed each other $4.2M. Netting moved $180k. Nobody learned who owed whom.",
 } as const;

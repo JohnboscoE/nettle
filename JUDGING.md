@@ -1,6 +1,6 @@
 # Judging map
 
-The five criteria, the question the hackathon asks for each, and where Nettle answers it. Every pointer is a file, a test (`test/File.t.sol::test_name`) or a command. Last full run: `forge test` 83 passed, 0 failed (14 suites), 2026-12-20. Preview site (sample data, bannered; contracts not yet deployed to chain 97): https://nettle-orpin.vercel.app
+The five criteria, the question the hackathon asks for each, and where Nettle answers it. Every pointer is a file, a test (`test/File.t.sol::test_name`) or a command. Last full run: `forge test` 83 passed, 0 failed (14 suites), 2026-12-20. Live site on BSC testnet: https://nettle-orpin.vercel.app. Deployment and every transaction: [`deployments/97.json`](deployments/97.json).
 
 ## 1. Use case
 
@@ -8,10 +8,10 @@ The five criteria, the question the hackathon asks for each, and where Nettle an
 
 - Multilateral netting between 4 to 8 desks without publishing the obligation graph: [`README.md`](README.md) ("Why confidentiality is essential", "Remove a sponsor and it stops").
 - Gross versus net on the demo matrix: `test/NettleNet.t.sol::test_demoMatrix_headline` (4,200,000 gross, 180,000 net); the 3-cycle that nets to zero: `test/NettleNet.t.sol::test_threeCycle_netsZero`.
-- Site: the "How netting works" section explains it in a sentence and shows the figures (sample data).
+- Site: the "How netting works" section explains it in a sentence and shows the demo books. "Verify with your wallet" decrypts round 0's public totals live: $4,200,000 gross, $180,000 moved.
 - Neighbours and what is new: [`PRIOR_ART.md`](PRIOR_ART.md).
 
-**Still open:** no complete round on BSC testnet yet, so no real-world figure; the demo numbers are sample data.
+**Still open:** the books are a constructed demo matrix, not data from real desks.
 
 ## 2. Confidentiality design
 
@@ -23,7 +23,9 @@ The five criteria, the question the hackathon asks for each, and where Nettle an
 - Reveals are KMS-proven: `test/NettleReconcile.t.sol::test_finalize_badProofReverts`, `test/NettleReconcile.t.sol::test_finalize_flippedCleartextReverts`, `test/NettleSettle.t.sol::test_finalizePayIn_wrongClearValueReverts`.
 - Wrapped-intermediate trap: LEAKAGE.md section 5.
 
-**Still open:** the audit has only run on the local stack; `--live --round <r>` on chain 97 waits for the deployment. The collusion arithmetic of R1 has no test and is stated as an assumption.
+- Live on chain 97: `BSC_TESTNET_RPC=https://97.rpc.thirdweb.com npx tsx scripts/audit-acl.ts --live --round 0` gives 5x14/14, 0 outsiders and 4 public handles, exit 0. The site's "Run live on BSC testnet" button runs the same check. A real cross-desk refusal is recorded in [`docs/decryption-refusal.md`](docs/decryption-refusal.md).
+
+**Still open:** the audit rules describe a completed round. Round 1, which failed at reconciliation, legitimately has 8 grants per desk and 1 public handle, so `PER_MEMBER_EXACT` and `PUBLIC_SET_SIZE` flag it while `NO_OUTSIDER_GRANTS` passes. The collusion arithmetic of R1 has no test and is stated as an assumption.
 
 ## 3. Functionality
 
@@ -34,16 +36,18 @@ The five criteria, the question the hackathon asks for each, and where Nettle an
 - Contract equals the simulation to the unit: `test/NettleParity.t.sol::test_parity_simVectors` (12 cases from `test/vectors/sim_vectors.json`).
 - Command: `forge test`.
 
-**Still open:** the contracts are not deployed to chain 97 (waiting on funded keys), so there are no real transaction hashes and no recorded video yet. Settlement via ERC-7984 is real in code and covered locally, never broadcast.
+- On chain 97 (2026-12-21): round 0 Settled after 38 transactions, round 1 Failed at reconciliation after 22 (`deployments/97.json`). Re-check read-only: `npx tsx scripts/verify-live.ts`. Gas per function: [`docs/costs.md`](docs/costs.md).
+
+**Still open:** no recorded video yet. The refund and unwind paths are covered by the tests, but were not run on chain 97.
 
 ## 4. User experience
 
 **Asked:** encrypted state made straightforward.
 
-- Preview site with a desk switcher, a rounds view, a privacy view and a verify section, all on sample data and bannered as such; live data reads "available after testnet deploy". Source in `web/src/`; run its tests from `web/`.
+- Live site: a rounds view with each phase read from the contract and every transaction linked to BscScan, and a desk switcher that decrypts each desk's net with its public demo key (asking for another desk's net returns the real refusal). A verify section lets a judge's own wallet sign one permit and be refused on every net, at zero gas. Source in `web/src/`; run its tests from `web/`.
 - Measured numbers on the README's first screen, and the audit in the browser.
 
-**Still open:** the site shows sample data until deployment; no recorded walkthrough video; no usability testing with real desks.
+**Still open:** no recorded walkthrough video; no usability testing with real desks. The first decryption loads about 5 MB of WASM.
 
 ## 5. Mainnet readiness
 

@@ -34,7 +34,7 @@ function Tile({ label, value, color }: { label: string; value: string; color: st
     <div className="rounded-2xl border px-4 py-3 text-left" style={{ borderColor: 'rgba(255,255,255,0.08)', background: 'rgba(255,255,255,0.03)' }}>
       <div className="flex items-center justify-between gap-3 text-[10px] uppercase tracking-[0.14em]" style={{ ...MONO, color: '#8b95a8' }}>
         <span>{label}</span>
-        <span className="normal-case tracking-normal opacity-80">sample</span>
+        <span className="normal-case tracking-normal opacity-80">round 0</span>
       </div>
       <div className="mt-1 text-xl font-medium md:text-3xl" style={{ ...MONO, color }}>{value}</div>
     </div>

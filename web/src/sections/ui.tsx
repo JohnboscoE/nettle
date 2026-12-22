@@ -17,10 +17,10 @@ export function SectionHead({ eyebrow, title, children }: { eyebrow: string; tit
   );
 }
 
-export function Sample({ className }: { className?: string }) {
+export function Sample({ className, label = "sample" }: { className?: string; label?: string }) {
   return (
     <span className={cn("num rounded-full border border-hair px-2 py-0.5 text-[10px] uppercase tracking-wider text-muted", className)}>
-      sample
+      {label}
     </span>
   );
 }
