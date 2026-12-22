@@ -73,6 +73,8 @@ export function HowNetting() {
       <SectionHead eyebrow="01 · How netting works" title="Cancel the loops, move only the remainder">
         <p id="how-title" className="sr-only">How netting works</p>
         <p data-testid="explainer">{COPY.explainer}</p>
+        <p className="mt-3" data-testid="audience">{COPY.audience}</p>
+        <p className="mt-2 text-[13.5px]" data-testid="does-not">{COPY.doesNot}</p>
       </SectionHead>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">

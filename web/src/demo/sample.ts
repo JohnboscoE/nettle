@@ -105,5 +105,9 @@ export const COPY = {
     "These demo keys are public on purpose. Their secrecy is not what protects the nets — the on-chain access list is. Try it with your own wallet below.",
   banner:
     "Live on BNB Chain testnet (97). Both demo rounds ran on chain on 21 Dec 2026: phases are read from the contract, every transaction links to BscScan, and every decryption here is a real request.",
+  audience:
+    "For the treasury or operations team at a trading desk that ends each period owing stablecoins to some counterparties and being owed by others. They already know their own payables and receivables.",
+  doesNot:
+    "Nettle does not discover prices, match trades, lend, or settle disputes. If two desks' books disagree, the round fails and nothing moves. It does not hide who takes part.",
   hero: "Five desks owed each other $4.2M. Netting moved $180k. Nobody learned who owed whom.",
 } as const;

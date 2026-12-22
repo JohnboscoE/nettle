@@ -7,6 +7,8 @@ The five criteria, the question the hackathon asks for each, and where Nettle an
 **Asked:** what becomes possible when financial data stays confidential.
 
 - Multilateral netting between 4 to 8 desks without publishing the obligation graph: [`README.md`](README.md) ("Why confidentiality is essential", "Remove a sponsor and it stops").
+- Who it is for, and what it does not do: README "Who this is for", in the same words as on the site.
+- One round followed through from desk A's side, with every transaction linked: README "One round, followed through".
 - Gross versus net on the demo matrix: `test/NettleNet.t.sol::test_demoMatrix_headline` (4,200,000 gross, 180,000 net); the 3-cycle that nets to zero: `test/NettleNet.t.sol::test_threeCycle_netsZero`.
 - Site: the "How netting works" section explains it in a sentence and shows the demo books. "Verify with your wallet" decrypts round 0's public totals live: $4,200,000 gross, $180,000 moved.
 - Neighbours and what is new: [`PRIOR_ART.md`](PRIOR_ART.md).
@@ -17,6 +19,7 @@ The five criteria, the question the hackathon asks for each, and where Nettle an
 
 **Asked:** what stays encrypted and who can decrypt it.
 
+- Threat model: README "The attacker it is built against". A rival desk or chain watcher after a desk's exposure; each attempt is paired with its on-chain, test or document evidence. The site repeats it in "Privacy model".
 - Per-role table and residuals R1 to R12: [`LEAKAGE.md`](LEAKAGE.md); the README has the short version.
 - Exact access list: `test/NettleAcl.t.sol::test_aclAllowSetIsExact` and `test/NettleAcl.t.sol::test_aclAllowSetIsExact_withoutPublishedTotals`.
 - Audit it yourself: `npx tsx scripts/audit-acl.ts --file web/src/audit/recorded-31337.json` (`PER_MEMBER_EXACT`, `NO_OUTSIDER_GRANTS`, `PUBLIC_SET_SIZE`; 5x14/14, 70 pairs, 0 outsiders, 4 public, exit 0). The site repeats this in its "Audit the access list" section.

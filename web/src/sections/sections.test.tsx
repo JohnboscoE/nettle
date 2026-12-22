@@ -276,3 +276,18 @@ describe("Verify", () => {
     expect(screen.getAllByTestId("wallet-attempt")).toHaveLength(1); // stopped after the first "no"
   });
 });
+
+describe("who it is for, and the attacker", () => {
+  it("states the audience and what Nettle does not do", () => {
+    render(<HowNetting />);
+    expect(screen.getByTestId("audience")).toHaveTextContent("They already know their own payables and receivables.");
+    expect(screen.getByTestId("does-not")).toHaveTextContent("Nettle does not discover prices, match trades, lend, or settle disputes.");
+  });
+  it("lists the attacker's attempts, with round 1's failed reveal linked on BscScan", async () => {
+    const { Privacy } = await import("./Privacy");
+    const { container } = render(<Privacy />);
+    expect(within(screen.getByTestId("attacks")).getAllByRole("listitem")).toHaveLength(5);
+    const reveal = DEPLOYMENT.rounds.find((r) => r.kind === "failed")!.txs.find((t) => t.action === "finalizeReconciliation")!;
+    expect([...container.querySelectorAll("a")].map((a) => a.href)).toContain(`https://testnet.bscscan.com/tx/${reveal.hash}`);
+  });
+});
