@@ -192,7 +192,7 @@ Derived from `src/Nettle.sol`. `test/NettleRound.t.sol::test_expire_allPhases` r
 ## Known limits
 
 - **Testnet only,** with an open-mint test token. The demo matrix is constructed, not taken from real desks.
-- **Zama's relayer is failing user decryption, as of 2026-12-22.** It returns HTTP 500 "Transaction simulation failed" for every handle, including ones that decrypted on 2026-12-21; public decryption keeps working. Until it recovers, the site's own-net and pair checks show "relayer unavailable" with the raw error instead of a value. The BscScan trail, the public results, the live audit and the cross-desk refusal (an on-chain check) are unaffected.
+- **A decryption permit is only as good as the clock that signed it.** The SDK refuses a permit that starts after the local clock, and the relayer judges the window by chain time. The site and the scripts therefore start a permit at the earlier of the two clocks and keep it valid for a day past the later one (`web/src/fhe/permit.ts`). The relayer's only answer to an expired permit is "Transaction simulation failed", which is how this was found (Corrected results).
 - **The refusal comes from the SDK's on-chain check.** `@zama-fhe/relayer-sdk` 0.4.5 reads `persistAllowed` from the ACL and stops before contacting the relayer. The KMS enforces the same ACL on its side, but this build has not exercised that path.
 - **Published totals leak to a large coalition** (see the attacker table). Totals are opt-in per round.
 - **The audit rules describe a completed round.** Round 1, which stopped at reconciliation, correctly has 8 grants per desk and 1 public handle, so two of the three rules flag it; `NO_OUTSIDER_GRANTS` passes.
@@ -202,6 +202,7 @@ Derived from `src/Nettle.sol`. `test/NettleRound.t.sol::test_expire_allPhases` r
 
 ## Corrected results
 
+- **2026-12-23, the "Zama relayer outage" was our clock.** From 2026-12-22 every user decryption we sent failed with "Transaction simulation failed", and we recorded it here as a relayer outage. The machine sending them had a clock 28.5 hours slow, so each one-day permit had expired before it arrived. Signed with a window that covers chain time, the same requests succeed and `scripts/verify-live.ts` passes again. Nothing was reported to Zama, and the fix is in our code.
 - **2026-12-22, "no prior Zama winner does netting".** Reading the prior winners' code showed Ghostlend's GhostGate, which nets a pool's deposit and withdrawal intents under encryption. The claim is now narrowed to what is actually new: multilateral netting between independent parties, with both sides of each obligation reconciled.
 - **2026-12-21, who refuses a cross-desk decryption.** The first draft of the refusal record called it the relayer's answer. Tracing the message into the SDK showed it comes from the SDK's on-chain ACL pre-check, before the relayer is contacted. The doc, the site label and this README now say so.
 - **2026-12-19, the collusion residual** (commit `15f7406`). LEAKAGE.md first said a coalition of all but two members learns only the remaining pair's total. With `totalNet` published it can often also recover each direction. R1 was corrected to say so.

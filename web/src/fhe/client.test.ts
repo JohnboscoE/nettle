@@ -76,6 +76,27 @@ describe("FheClient", () => {
     expect(seen!.user).toBe(privateKeyToAccount(KEY).address);
   });
 
+  it("signs and sends a permit window taken from chain time when the local clock is slow", async () => {
+    const chainNow = 1_798_011_640, local = chainNow - 102_573; // 28.5 h slow, as on 2026-12-23
+    vi.useFakeTimers({ now: local * 1000, toFake: ["Date"] });
+    try {
+      const signed: Array<[number, number]> = [], sent: Array<[number, number]> = [];
+      const sdk = fakeSdk({
+        createEIP712: (pk, cs, start, days) => { signed.push([start, days]); return fakeSdk().createEIP712(pk, cs, start, days); },
+        userDecrypt: async (pairs, _a, _b, _c, _d, _e, start, days) => { sent.push([start, days]); return Object.fromEntries(pairs.map((p) => [p.handle, 1n])); },
+      });
+      const out = await fheClientFrom(async () => sdk, 1000, 1000, async () => chainNow)
+        .userDecrypt([HANDLE], CONTRACT, { kind: "local", privateKey: KEY });
+      expect(out.kind).toBe("ok");
+      expect(sent).toEqual(signed);
+      const [start, days] = signed[0];
+      expect(start).toBeLessThanOrEqual(local);
+      expect(start + days * 86_400).toBeGreaterThan(chainNow + 86_400 - 61);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("other failures are unavailable, not refused", () => {
     expect(classify(new Error("fetch failed"))).toEqual({ kind: "unavailable", raw: "fetch failed" });
   });

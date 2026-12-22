@@ -1,6 +1,7 @@
 import type { Address, Hex, WalletClient } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { RPC_URL } from "@/live/chain";
+import { publicClient, RPC_URL } from "@/live/chain";
+import { permitWindow } from "./permit";
 
 /**
  * The only door to decryption on this site. Every "refused" the UI shows is the raw error from a real
@@ -96,15 +97,16 @@ export function classify(e: unknown): Outcome<never> {
 const toClear = (r: Record<string, unknown>): Record<Hex, Clear> =>
   Object.fromEntries(Object.entries(r).map(([k, v]) => [k.toLowerCase(), typeof v === "boolean" ? v : BigInt(v as bigint)])) as Record<Hex, Clear>;
 
-const PERMIT_DAYS = 1;
-type Permit = { keypair: { publicKey: string; privateKey: string }; start: number; signature: Hex };
+type Permit = { keypair: { publicKey: string; privateKey: string }; start: number; days: number; signature: Hex };
 
 export function fheClientFrom(
   getInstance: () => Promise<SdkInstance>,
   timeoutMs = TIMEOUT_MS,
   loadTimeoutMs = LOAD_TIMEOUT_MS,
+  chainTime?: () => Promise<number>,
 ): FheClient {
-  // One signed permit per (user, contract), valid PERMIT_DAYS: a judge signs once to try every desk's net.
+  // One signed permit per (user, contract): a judge signs once to try every desk's net. Its window comes from
+  // permitWindow, so a visitor whose clock is wrong is not refused for an expired permit.
   const permits = new Map<string, Permit>();
   return {
     async publicDecrypt(handles) {
@@ -125,8 +127,9 @@ export function fheClientFrom(
         let permit = permits.get(cacheKey);
         if (!permit) {
           const keypair = inst.generateKeypair();
-          const start = Math.floor(Date.now() / 1000);
-          const eip712 = inst.createEIP712(keypair.publicKey, [contract], start, PERMIT_DAYS);
+          const chainNow = chainTime ? await withTimeout(chainTime(), timeoutMs).catch(() => undefined) : undefined;
+          const { start, days } = permitWindow(Math.floor(Date.now() / 1000), chainNow);
+          const eip712 = inst.createEIP712(keypair.publicKey, [contract], start, days);
           const typed = {
             domain: eip712.domain,
             types: { UserDecryptRequestVerification: eip712.types.UserDecryptRequestVerification },
@@ -138,11 +141,10 @@ export function fheClientFrom(
               ? await privateKeyToAccount(signer.privateKey).signTypedData(typed as never)
               : // No timeout on the wallet prompt: a person may take a while to read it.
                 await signer.walletClient.signTypedData({ account: signer.account, ...typed } as never);
-          permit = { keypair, start, signature };
+          permit = { keypair, start, days, signature };
           permits.set(cacheKey, permit);
         }
-        const { keypair, start, signature } = permit;
-        const days = PERMIT_DAYS;
+        const { keypair, start, days, signature } = permit;
         const res = await withTimeout(
           inst.userDecrypt(
             handles.map((handle) => ({ handle, contractAddress: contract })),
@@ -175,6 +177,7 @@ export function loadSdkInstance(): Promise<SdkInstance> {
 
 let shared: FheClient | null = null;
 export function fheClient(): FheClient {
-  shared ??= fheClientFrom(loadSdkInstance);
+  shared ??= fheClientFrom(loadSdkInstance, TIMEOUT_MS, LOAD_TIMEOUT_MS, async () =>
+    Number((await publicClient().getBlock()).timestamp));
   return shared;
 }

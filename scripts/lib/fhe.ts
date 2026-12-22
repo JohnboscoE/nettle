@@ -1,6 +1,7 @@
 import { createInstance, type FhevmInstance, type FhevmInstanceConfig } from "@zama-fhe/relayer-sdk/node";
 import { privateKeyToAccount } from "viem/accounts";
 import type { Address, Hex } from "viem";
+import { permitWindow } from "../../web/src/fhe/permit";
 
 /**
  * Chain 97 (BSC testnet) relayer-sdk config. relayer-sdk 0.4.5 ships only SepoliaConfig / MainnetConfig
@@ -27,6 +28,16 @@ export async function createFhe(privateKey: Hex): Promise<{ instance: FhevmInsta
   return { instance, account };
 }
 
+/** The latest block's timestamp: the clock the relayer judges a permit by (see permitWindow). */
+export async function chainNow(rpc: string = BSC_TESTNET_RPC): Promise<number> {
+  const res = await fetch(rpc, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_getBlockByNumber", params: ["latest", false] }),
+  });
+  return Number(BigInt((await res.json()).result.timestamp));
+}
+
 /** User-decrypt one handle of `contract` with the key that owns the ACL permission. */
 export async function userDecrypt(
   instance: FhevmInstance,
@@ -36,8 +47,7 @@ export async function userDecrypt(
 ): Promise<bigint | boolean | Hex> {
   const account = privateKeyToAccount(privateKey);
   const keypair = instance.generateKeypair();
-  const startTimestamp = Math.floor(Date.now() / 1000);
-  const durationDays = 1;
+  const { start: startTimestamp, days: durationDays } = permitWindow(Math.floor(Date.now() / 1000), await chainNow());
   const eip712 = instance.createEIP712(keypair.publicKey, [contract], startTimestamp, durationDays);
   const signature = await account.signTypedData({
     domain: eip712.domain,
