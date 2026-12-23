@@ -1,0 +1,151 @@
+{
+  "url": "https://nettle-orpin.vercel.app/",
+  "takenAt": "2026-12-23T08:03:12.780Z",
+  "commit": "5d6c142",
+  "passed": 9,
+  "of": 9,
+  "pageErrors": [],
+  "shots": [
+    {
+      "file": "01-hero.jpg",
+      "shows": "First screen: the headline figures",
+      "ok": true,
+      "checks": [
+        {
+          "selector": "#top",
+          "expect": "/\\$4\\.2M/",
+          "ok": true,
+          "seconds": 1.168
+        }
+      ]
+    },
+    {
+      "file": "02-how-netting.jpg",
+      "shows": "How netting works, who it is for, what it does not do",
+      "ok": true,
+      "checks": [
+        {
+          "selector": "[data-testid=audience]",
+          "expect": "/payables and receivables/",
+          "ok": true,
+          "seconds": 0.003
+        },
+        {
+          "selector": "[data-testid=does-not]",
+          "expect": "/does not discover prices/",
+          "ok": true,
+          "seconds": 0.002
+        }
+      ]
+    },
+    {
+      "file": "03-rounds-live.jpg",
+      "shows": "Both rounds' phases, read live from the contract on chain 97",
+      "ok": true,
+      "checks": [
+        {
+          "selector": "[data-testid=phase-0]",
+          "expect": "/Settled/",
+          "ok": true,
+          "seconds": 0.002
+        },
+        {
+          "selector": "[data-testid=phase-1]",
+          "expect": "/Failed/",
+          "ok": true,
+          "seconds": 0.001
+        }
+      ]
+    },
+    {
+      "file": "04-desk-a-and-refusal.jpg",
+      "shows": "Desk A decrypts its own net; its key is refused on desk B's net",
+      "ok": true,
+      "checks": [
+        {
+          "selector": "[data-testid=own-view]",
+          "expect": "/You owe \\$80,000/",
+          "ok": true,
+          "seconds": 0.014
+        },
+        {
+          "selector": "[data-testid=locked-tile]",
+          "expect": "/Refused[\\s\\S]*not authorized/",
+          "ok": true,
+          "seconds": 1.01
+        }
+      ]
+    },
+    {
+      "file": "05-round1-desk-b.jpg",
+      "shows": "Round 1: desk B sees which of its own pairs disagreed",
+      "ok": true,
+      "checks": [
+        {
+          "selector": "[data-testid=own-view]",
+          "expect": "/B→C disagreed/",
+          "ok": true,
+          "seconds": 8.228
+        }
+      ]
+    },
+    {
+      "file": "06-public-results.jpg",
+      "shows": "The public results, decrypted with no wallet",
+      "ok": true,
+      "checks": [
+        {
+          "selector": "[data-testid=public-facts]",
+          "expect": "/\\$4,200,000[\\s\\S]*\\$180,000/",
+          "ok": true,
+          "seconds": 11.096
+        }
+      ]
+    },
+    {
+      "file": "07-attacker.jpg",
+      "shows": "The attacker, and what each attempt gets",
+      "ok": true,
+      "checks": [
+        {
+          "selector": "[data-testid=attacks]",
+          "expect": "/Same gas/",
+          "ok": true,
+          "seconds": 0.026
+        }
+      ]
+    },
+    {
+      "file": "08-audit-live.jpg",
+      "shows": "The access list audited live from chain-97 events",
+      "ok": true,
+      "checks": [
+        {
+          "selector": "[data-testid=audit-source]",
+          "expect": "/LIVE/i",
+          "ok": true,
+          "seconds": 10.654
+        },
+        {
+          "selector": "[data-testid=audit-result]",
+          "expect": "/Outsiders:\\s*0/",
+          "ok": true,
+          "seconds": 0.003
+        }
+      ]
+    },
+    {
+      "file": "09-phone.jpg",
+      "shows": "First screen on a phone (390 px)",
+      "ok": true,
+      "checks": [
+        {
+          "selector": "#top",
+          "expect": "/\\$4\\.2M/",
+          "ok": true,
+          "seconds": 0.001
+        }
+      ]
+    }
+  ]
+}

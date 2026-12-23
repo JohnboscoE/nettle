@@ -49,6 +49,7 @@ The five criteria, the question the hackathon asks for each, and where Nettle an
 
 - Live site: a rounds view with each phase read from the contract and every transaction linked to BscScan, and a desk switcher that decrypts each desk's net with its public demo key (asking for another desk's net returns the real refusal). A verify section lets a judge's own wallet sign one permit and be refused on every net, at zero gas. Source in `web/src/`; run its tests from `web/`.
 - Measured numbers on the README's first screen, and the audit in the browser.
+- End-to-end check of the deployed site with screenshots of each verified state: `node scripts/screenshots.mjs` (9 checks; last run in [`docs/shots/`](docs/shots/README.md)).
 
 **Still open:** no recorded walkthrough video; no usability testing with real desks. The first decryption loads about 5 MB of WASM.
 

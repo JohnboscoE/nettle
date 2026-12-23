@@ -60,6 +60,8 @@ Gross, desk A would pay out $900,000. Netted, it owes **$80,000**, and that is a
 | Everyone paid | [`finalizePayIn(true)`](https://testnet.bscscan.com/tx/0xa7bc178494c09ad5fd752e62a5e6bcd1d66648bc78e4b603ce0dd60d7e9c7332) | One public bit, with a KMS proof |
 | Is paid out | [`payOut`](https://testnet.bscscan.com/tx/0xe0edf800350ef9d65393cbb52618a503bbd89bf4c2ec046293559bb31b3b77ad) | An encrypted transfer of zero. The same shape as a creditor's payout |
 
+![Desk A decrypts its own net, $80,000 owed; its key is refused on desk B's net](docs/shots/04-desk-a-and-refusal.jpg)
+
 Desk A can check its own figure: in the site's desk switcher, **Decrypt desk A's net** shows "You owe $80,000", decrypted from chain 97 with desk A's key. Asking for desk B's net with the same key is refused. The demo desk keys are public on purpose: **their secrecy is not what protects the nets; the on-chain access list is.**
 
 ---
@@ -99,6 +101,7 @@ From the receipts of the seeded rounds (`deployments/97.json`). n = 5, `publishT
 | The arithmetic is right under uint64 wrap | `python3 sim/nettle_sim.py`: 20,000 randomised trials with 4–8 parties and zero invariant violations |
 | The contract equals the simulation to the unit | `forge test --match-test test_parity_simVectors` (12 frozen cases) |
 | Gas does not tell debtors from creditors | `npx tsx scripts/gas-by-direction.ts`: compares round 0's receipts by side, offline, exit 0 |
+| The live site does what these pages say | `node scripts/screenshots.mjs` drives the deployed site in headless Chrome. It checks nine states (live phases, desk A's $80,000, the refusal, round 1's disagreeing pair, the public results, the attacker card, the live audit, phone layout) and saves a screenshot of each only after its check passes. Last run: [`docs/shots/`](docs/shots/README.md) |
 | The open-mint token cannot reach mainnet | `forge test --match-test test_constructor_refusesOtherChains` |
 
 ---
@@ -235,7 +238,8 @@ python3 sim/nettle_sim.py                     # the arithmetic check
 npx tsx scripts/gas-by-direction.ts           # gas paid by debtors vs creditors in round 0, offline
 npx tsx scripts/verify-live.ts                # re-checks the chain-97 rounds, read-only (uses the public demo desk keys)
 BSC_TESTNET_RPC=https://97.rpc.thirdweb.com npx tsx scripts/audit-acl.ts --live --round 0   # live ACL audit
-cd web && npm install && npx vitest run      # the site's 41 tests
+cd web && npm install && npx vitest run      # the site's tests
+node scripts/screenshots.mjs                  # checks the deployed site end to end and refreshes docs/shots (needs Chrome)
 ```
 
 | Variable (`.env`) | Purpose | Secret? |
