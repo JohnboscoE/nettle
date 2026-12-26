@@ -1,5 +1,7 @@
 # Video script (2:54)
 
+**Watch: https://youtu.be/cNwzo2qFvQ0**
+
 The submission video, scene by scene: what the narrator says and what is on screen. The picture is a real recording of the deployed site (https://nettle-orpin.vercel.app) reading BSC testnet and the Zama relayer; nothing is mocked except the opening illustration, which is labelled as one. Waits on the relayer were cut, and every cut is marked on screen with how long it was (for example "cut · N s for the Zama relayer to decrypt desk A's net").
 
 Rendered 2026-12-23. How it was made, and how to rebuild it, is in [`video/README.md`](video/README.md).

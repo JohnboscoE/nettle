@@ -3,7 +3,7 @@
 **Five desks owed each other $4,200,000. Nettle settled it on BNB Chain testnet by moving $180,000 (4.3% of gross), and no desk, observer or block explorer learned who owed whom.**
 
 > BNB Privacy Hackathon · Zama track (Confidential Onchain Finance) · BNB Smart Chain testnet (chain 97).
-> **Live demo: https://nettle-orpin.vercel.app**. Every hackathon criterion is mapped to evidence in [`JUDGING.md`](JUDGING.md).
+> **Live demo: https://nettle-orpin.vercel.app** · **Video (2:54): https://youtu.be/cNwzo2qFvQ0**. Every hackathon criterion is mapped to evidence in [`JUDGING.md`](JUDGING.md).
 
 The headline figures are not slideware: round 0's totals are publicly decryptable on chain 97, with Zama KMS signatures. Anyone can decrypt them with `npx tsx scripts/verify-live.ts`, or with **Verify → Read the public results** on the site.
 
