@@ -3,7 +3,7 @@
 **Five desks owed each other $4,200,000. Nettle settled it on BNB Chain testnet by moving $180,000 (4.3% of gross), and no desk, observer or block explorer learned who owed whom.**
 
 > BNB Privacy Hackathon · Zama track (Confidential Onchain Finance) · BNB Smart Chain testnet (chain 97).
-> **Live demo: https://nettle-orpin.vercel.app** · **Video (2:54): https://youtu.be/cNwzo2qFvQ0**. Every hackathon criterion is mapped to evidence in [`JUDGING.md`](JUDGING.md).
+> **Live demo: https://nettle-orpin.vercel.app** · **Video (2:54): https://youtu.be/cNwzo2qFvQ0** · [X thread](https://x.com/Johnboscoamaobi/status/2136909532937035778). Every hackathon criterion is mapped to evidence in [`JUDGING.md`](JUDGING.md).
 
 | Five desks, $4.2M owed, $180k moved | Desk A decrypts its own net; its key is refused on desk B's | Every decrypt grant, audited live from chain 97: 0 outsiders |
 |---|---|---|
@@ -17,10 +17,12 @@ The five demo desks' keys are built into the site and are public on purpose: wha
 |---|---|
 | The live site | https://nettle-orpin.vercel.app |
 | The video pitch (2:54) | https://youtu.be/cNwzo2qFvQ0 |
+| The X thread introducing it | https://x.com/Johnboscoamaobi/status/2136909532937035778 |
 | Decrypt desk A's own net, then watch desk A's key get refused on desk B's | https://nettle-orpin.vercel.app/#desks |
 | Read the public results with no wallet, or check with your own wallet at zero gas | https://nettle-orpin.vercel.app/#verify |
 | Audit every decrypt grant live from BSC testnet | https://nettle-orpin.vercel.app/#audit |
 | Both rounds (one settled, one failed), every transaction linked to BscScan | https://nettle-orpin.vercel.app/#rounds |
+| The same round settled in the hackathon's cUSDCMock, a token we do not control | [Nettle (cUSDCMock)](https://testnet.bscscan.com/address/0x68abF595C7a54EaE395996d39A423be8903A3e01) · `npx tsx scripts/verify-cusdcmock.ts` |
 | The contracts, source verified on Sourcify (exact match) | [Nettle](https://testnet.bscscan.com/address/0xf81Dd583820Ba69Ec8E5cef4C326b6dA7aD9D6A2) ([source](https://repo.sourcify.dev/97/0xf81Dd583820Ba69Ec8E5cef4C326b6dA7aD9D6A2)) · [TestUSD](https://testnet.bscscan.com/address/0xe8b31a4CfEFF20Ec50CA7F0452D3b303dD640012) ([source](https://repo.sourcify.dev/97/0xe8b31a4CfEFF20Ec50CA7F0452D3b303dD640012)) |
 | Each judging criterion, mapped to evidence | [`JUDGING.md`](JUDGING.md) |
 
@@ -133,6 +135,9 @@ From the receipts of the seeded rounds (`deployments/97.json`). n = 5, `publishT
 |---|---|---|---|
 | BSC testnet (97) | TestUSD (ERC-7984, testnet-only open mint) | [`0xe8b31a4CfEFF20Ec50CA7F0452D3b303dD640012`](https://testnet.bscscan.com/address/0xe8b31a4CfEFF20Ec50CA7F0452D3b303dD640012) | [`0x0bbd3635…4a65`](https://testnet.bscscan.com/tx/0x0bbd3635f1243aed2350ff470d044dab7f811d97e1de487e1c214902c8aa4a65) |
 | BSC testnet (97) | Nettle | [`0xf81Dd583820Ba69Ec8E5cef4C326b6dA7aD9D6A2`](https://testnet.bscscan.com/address/0xf81Dd583820Ba69Ec8E5cef4C326b6dA7aD9D6A2) | [`0x9a4d9b67…770d`](https://testnet.bscscan.com/tx/0x9a4d9b672c5f1a16cbd3f8f180e8ddc9ef5ce936910a276c635c3799c554770d) |
+| BSC testnet (97) | Nettle, settling in the hackathon's cUSDCMock | [`0x68abF595C7a54EaE395996d39A423be8903A3e01`](https://testnet.bscscan.com/address/0x68abF595C7a54EaE395996d39A423be8903A3e01) | [`0xb005db24…342b`](https://testnet.bscscan.com/tx/0xb005db24be76435b50dc71f6dfe18f648be22c5d3e09b0536e2fa94973a8342b) |
+
+**Also settled in the hackathon's own confidential stablecoin.** The second Nettle above takes no token of ours: it settles in [cUSDCMock](https://testnet.bscscan.com/address/0xbD875FBC6048461f703691793049Da082CeF9e78), the ERC-7984 wrapper of USDCMock listed in the hackathon resources and in Zama's confidential token registry. The same five desks each wrapped the same 1,000,000 USDCMock and ran the same books; round 0 settled on 2026-12-26 ([`finalizePayIn`](https://testnet.bscscan.com/tx/0x69c2a23813bc7f3df8011912b38b33f44442846189a5a83de59a2a5f47b7f30c), every transaction in [`deployments/97-cusdcmock.json`](deployments/97-cusdcmock.json)). Each desk then decrypted its own cUSDCMock balance: A 920,000, B 920,000, C 1,100,000, D 980,000, E 1,080,000, which is 1,000,000 plus its net. `payIn` again cost the same for desks B, C and D (534,623 gas). Re-check it with `npx tsx scripts/verify-cusdcmock.ts`; the token was probed first with `npx tsx scripts/probe-cusdcmock.ts`.
 
 Demo desks A–E: [`web/src/demo/desks.json`](web/src/demo/desks.json). These are **public throwaway keys**, each holding 0.003 tBNB. The deployer key is not published.
 
@@ -205,7 +210,7 @@ Derived from `src/Nettle.sol`. `test/NettleRound.t.sol::test_expire_allPhases` r
 |---|---|
 | Netting arithmetic, two-accumulator design | **Real.** Implemented and covered by the test suite |
 | Two-sided reconciliation with a KMS-proven reveal | **Real on chain 97.** Round 0 revealed `true`; round 1 revealed `false` and failed |
-| Settlement via ERC-7984 | **Real on chain 97.** Round 0: 5 pay-ins, 5 pay-outs. Refund and unwind are covered by the tests only; they were not run on chain |
+| Settlement via ERC-7984 | **Real on chain 97,** in our TestUSD and in the hackathon's cUSDCMock. Round 0 of each: 5 pay-ins, 5 pay-outs. Refund and unwind are covered by the tests only; they were not run on chain |
 | Cost measurements | **Recorded,** on chain 97 and on the local stack ([`docs/costs.md`](docs/costs.md)) |
 | Live demo site | **Live.** Phases read from the contract, every transaction linked to BscScan, decryption through the Zama relayer, live ACL audit, and a judge-wallet check at zero gas |
 | On-chain ACL audit | **Real on chain 97.** Round 0 matches the local recording exactly |

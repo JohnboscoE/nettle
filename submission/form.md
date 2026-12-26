@@ -8,7 +8,7 @@ Copy-paste answers for the submission form. Where the form's character limit is 
 |---|---|
 | Project codebase | https://github.com/JohnboscoE/nettle (**make the repo public before submitting**) |
 | App website | https://nettle-orpin.vercel.app |
-| X post introducing the product | **paste the post's URL once it is up** |
+| X post introducing the product | https://x.com/Johnboscoamaobi/status/2136909532937035778 |
 | Video pitch | https://youtu.be/cNwzo2qFvQ0 |
 
 ## Project name

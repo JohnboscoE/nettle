@@ -41,6 +41,8 @@ The five criteria, the question the hackathon asks for each, and where Nettle an
 
 - On chain 97 (2026-12-21): round 0 Settled after 38 transactions, round 1 Failed at reconciliation after 22 (`deployments/97.json`). Re-check read-only: `npx tsx scripts/verify-live.ts`. Gas per function: [`docs/costs.md`](docs/costs.md).
 
+**X thread:** [https://x.com/Johnboscoamaobi/status/2136909532937035778](https://x.com/Johnboscoamaobi/status/2136909532937035778).
+
 **Video:** [https://youtu.be/cNwzo2qFvQ0](https://youtu.be/cNwzo2qFvQ0), recorded from the live site (2:54); script and timings in [`submission/video-script.md`](submission/video-script.md).
 
 **Still open:** the refund and unwind paths are covered by the tests, but were not run on chain 97.
@@ -63,6 +65,7 @@ The five criteria, the question the hackathon asks for each, and where Nettle an
 - Measured gas and HCU, with limits derived: [`docs/costs.md`](docs/costs.md); `forge test --match-contract NettleCost -vv`.
 - No admin key; trust boundary table in the README; deadline exits on every fund-holding phase.
 - Demo-only trust path refused on mainnet: `test/TestUSD.t.sol::test_constructor_refusesOtherChains` (TestUSD reverts `WrongChain` unless chain id is 97 or 31337).
+- Not tied to our own token: the same contract settled a round in the hackathon's cUSDCMock ([`0x68ab…3e01`](https://testnet.bscscan.com/address/0x68abF595C7a54EaE395996d39A423be8903A3e01)); every desk's decrypted balance equals 1,000,000 plus its net. `npx tsx scripts/verify-cusdcmock.ts`.
 - Gap list and production path: [`MAINNET.md`](MAINNET.md).
 
-**Still open:** chain-97 gas is unmeasured; no external audit; the cover set is at most 8 desks (`MAX_MEMBERS`); the KMS and relayer are trusted as documented in LEAKAGE.md section 7.
+**Still open:** no external audit; the cover set is at most 8 desks (`MAX_MEMBERS`); the KMS and relayer are trusted as documented in LEAKAGE.md section 7.

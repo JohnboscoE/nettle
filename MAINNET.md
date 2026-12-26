@@ -16,11 +16,14 @@ A professional audit should cover at least:
 - **Every `FHE.sub`.** `FHE.sub` wraps silently on `euint64`. The two-accumulator design computes `owes - owed` and `owed - owes` and keeps one with `FHE.select`; the discarded one is a wrapped value that must never be exposed (see `LEAKAGE.md`, wrapped-intermediate trap).
 - **The phase machine.** Every phase gate, every once-only action, deadline and `expire` behaviour, and non-member rejection.
 - **External token calls.** `confidentialTransferFrom` into and out of the pool, the `allowTransient` handoff to the token, the silent-zero behaviour of ERC-7984 on insufficient balance (which is why settlement collects first, reveals one "everyone paid" bit, then pays out or refunds), and operator approvals with expiry.
+- **Reentrancy.** Nettle sets each once-only flag (`paidIn`, `paidOut`, refunds) before the token call, so a re-entrant call reverts `AlreadyDone`; it has no `nonReentrant` guard, which Zama's Solidity guidance recommends around token calls. Add one, or show the token cannot call back.
 - **Decryption-proof verification.** `FHE.checkSignatures` on the two public reveals.
 
 ## 3. Dependence on a production ERC-7984 stablecoin
 
 Settlement runs through a confidential token. The demo uses `TestUSD`, our own test token with a public mint. Mainnet needs a production ERC-7984 stablecoin whose issuer, wrapper and compliance model the desks accept. Nettle depends on its behaviour: that a failed transfer moves zero rather than reverting, that the returned transferred amount is what the contract uses, and that operator approval works as in the OpenZeppelin implementation we tested. A different token needs these re-verified. The test token's public mint amounts (`LEAKAGE.md` R7) would not exist with a production token.
+
+**Re-verified against a token we do not control (2026-12-26).** A second Nettle ([`0x68abF595C7a54EaE395996d39A423be8903A3e01`](https://testnet.bscscan.com/address/0x68abF595C7a54EaE395996d39A423be8903A3e01)) settles in cUSDCMock, the hackathon's registry-listed ERC-7984 wrapper of USDCMock. Unchanged contract code; the same round settled, and each desk's decrypted cUSDCMock balance equals 1,000,000 plus its net (`scripts/verify-cusdcmock.ts`). A wrapper keeps one public step: wrapping and unwrapping amounts are visible. The demo wraps the same amount for every desk, so it says nothing; a real desk should wrap a round amount unrelated to its position, well before the round.
 
 ## 4. Operator trust
 

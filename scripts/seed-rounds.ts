@@ -1,15 +1,20 @@
 // Seeds the two demo rounds on BSC testnet and records every transaction in deployments/97.json.
 //   npx tsx scripts/seed-rounds.ts
+// Against another deployment file, e.g. the Nettle that settles in the hackathon's cUSDCMock (settled round only):
+//   SEED_FILE=deployments/97-cusdcmock.json SEED_ROUNDS=settled npx tsx scripts/seed-rounds.ts
+// When the file names an `underlying` ERC-20, setup mints it (public test mint), wraps the same amount for every desk
+// into the confidential token, and approves Nettle; the wrapped amounts are public but identical, so they say nothing.
 // Resumable: progress is read from the on-chain phase plus the recorded txs, so a rerun continues where it stopped.
 import "dotenv/config";
 import { readFileSync, writeFileSync } from "node:fs";
-import { createPublicClient, http, toHex, formatEther, keccak256, encodeFunctionData, type Abi, type Address, type Hex } from "viem";
+import { createPublicClient, http, toHex, formatEther, keccak256, encodeFunctionData, parseAbi, type Abi, type Address, type Hex } from "viem";
 import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 import { bscTestnet } from "viem/chains";
 import { BSC_TESTNET_RPC, createFhe } from "./lib/fhe";
 import { demoMatrix, failingOverride, rowFor } from "./demo-matrix";
 
-const FILE = "deployments/97.json";
+const FILE = process.env.SEED_FILE ?? "deployments/97.json";
+const ROUNDS = (process.env.SEED_ROUNDS ?? "settled,failed").split(",") as ("settled" | "failed")[];
 const PHASES = ["Proposed", "Submitting", "Reconciling", "RevealPending", "Netting", "PayingIn", "PaymentRevealPending",
   "PayingOut", "Refunding", "Settled", "Unwound", "Failed"] as const;
 const MIN_DEPLOYER_BALANCE = 20_000_000_000_000_000n; // 0.02 tBNB
@@ -17,11 +22,13 @@ const MINT = 1_000_000n * 1_000_000n;
 
 type Tx = { phase: string; action: string; by: Address; subject?: string; hash: Hex; block: number; gasUsed: number };
 type Round = { id: number; kind: "settled" | "failed"; members?: Address[]; publishTotals: boolean; fromBlock: number; toBlock?: number; txs: Tx[] };
-type Deployment = { chainId: 97; token: Address; nettle: Address; deployBlock: number;
+type Deployment = { chainId: 97; token: Address; underlying?: Address; nettle: Address; deployBlock: number;
   desks: { label: string; address: Address }[]; setup: Tx[]; rounds: Round[] };
 
 const nettleAbi = JSON.parse(readFileSync("out/Nettle.sol/Nettle.json", "utf8")).abi as Abi;
 const tokenAbi = JSON.parse(readFileSync("out/TestUSD.sol/TestUSD.json", "utf8")).abi as Abi;
+const erc20Abi = parseAbi(["function mint(address to, uint256 amount)", "function approve(address spender, uint256 amount) returns (bool)"]);
+const wrapperAbi = parseAbi(["function wrap(address to, uint256 amount)"]);
 const pk = (n: string) => { const v = process.env[n]; if (!v) throw new Error(`missing env ${n}`); return v as Hex; };
 const deployer = privateKeyToAccount(pk("DEPLOYER_PK"));
 const deskKeys = ["DESK1_PK", "DESK2_PK", "DESK3_PK", "DESK4_PK", "DESK5_PK"].map(pk);
@@ -71,7 +78,11 @@ const read = <T>(functionName: string, args: unknown[]) =>
 async function setup() {
   for (const d of desks) {
     const s = d.address.slice(0, 10);
-    if (!done(dep.setup, "mint", s)) await send(dep.setup, "Setup", "mint", deployer, dep.token, tokenAbi, "mint", [d.address, MINT], s);
+    if (dep.underlying) {
+      if (!done(dep.setup, "mintUnderlying", s)) await send(dep.setup, "Setup", "mintUnderlying", deployer, dep.underlying, erc20Abi, "mint", [d.address, MINT], s);
+      if (!done(dep.setup, "approve", s)) await send(dep.setup, "Setup", "approve", d, dep.underlying, erc20Abi, "approve", [dep.token, MINT], s);
+      if (!done(dep.setup, "wrap", s)) await send(dep.setup, "Setup", "wrap", d, dep.token, wrapperAbi, "wrap", [d.address, MINT], s);
+    } else if (!done(dep.setup, "mint", s)) await send(dep.setup, "Setup", "mint", deployer, dep.token, tokenAbi, "mint", [d.address, MINT], s);
     if (!done(dep.setup, "setOperator", s))
       await send(dep.setup, "Setup", "setOperator", d, dep.token, tokenAbi, "setOperator", [dep.nettle, 281474976710655], s);
   }
@@ -147,9 +158,11 @@ async function runRound(kind: "settled" | "failed") {
 async function main() {
   console.log(`deployer ${deployer.address} balance ${formatEther(await pub.getBalance({ address: deployer.address }))} tBNB`);
   await setup();
-  const p0 = await runRound("settled");
-  const p1 = await runRound("failed");
-  if (p0 !== "Settled" || p1 !== "Failed") throw new Error(`unexpected outcome: ${p0} / ${p1}`);
+  const want = { settled: "Settled", failed: "Failed" } as const;
+  for (const kind of ROUNDS) {
+    const p = await runRound(kind);
+    if (p !== want[kind]) throw new Error(`unexpected outcome for the ${kind} round: ${p}`);
+  }
   console.log(`deployer balance now ${formatEther(await pub.getBalance({ address: deployer.address }))} tBNB`);
 }
 
