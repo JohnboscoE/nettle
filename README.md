@@ -5,6 +5,27 @@
 > BNB Privacy Hackathon · Zama track (Confidential Onchain Finance) · BNB Smart Chain testnet (chain 97).
 > **Live demo: https://nettle-orpin.vercel.app** · **Video (2:54): https://youtu.be/cNwzo2qFvQ0**. Every hackathon criterion is mapped to evidence in [`JUDGING.md`](JUDGING.md).
 
+| Five desks, $4.2M owed, $180k moved | Desk A decrypts its own net; its key is refused on desk B's | Every decrypt grant, audited live from chain 97: 0 outsiders |
+|---|---|---|
+| ![The site's first screen: $4,200,000 gross, $180,000 net](docs/shots/01-hero.jpg) | ![Desk A: You owe $80,000; desk B's net refused by the on-chain access list](docs/shots/04-desk-a-and-refusal.jpg) | ![Live ACL audit: each desk 14 / 14 grants, Outsiders: 0](docs/shots/08-audit-live.jpg) |
+
+### For judges: try it in two minutes, no wallet and no login
+
+The five demo desks' keys are built into the site and are public on purpose: what protects each net is the on-chain access list, not the secrecy of a key. Every decryption on the site is a live request to the Zama relayer; the first one loads about 5 MB and can take 30–60 s.
+
+| Try | Link |
+|---|---|
+| The live site | https://nettle-orpin.vercel.app |
+| The video pitch (2:54) | https://youtu.be/cNwzo2qFvQ0 |
+| Decrypt desk A's own net, then watch desk A's key get refused on desk B's | https://nettle-orpin.vercel.app/#desks |
+| Read the public results with no wallet, or check with your own wallet at zero gas | https://nettle-orpin.vercel.app/#verify |
+| Audit every decrypt grant live from BSC testnet | https://nettle-orpin.vercel.app/#audit |
+| Both rounds (one settled, one failed), every transaction linked to BscScan | https://nettle-orpin.vercel.app/#rounds |
+| The contracts, source verified on Sourcify (exact match) | [Nettle](https://testnet.bscscan.com/address/0xf81Dd583820Ba69Ec8E5cef4C326b6dA7aD9D6A2) ([source](https://repo.sourcify.dev/97/0xf81Dd583820Ba69Ec8E5cef4C326b6dA7aD9D6A2)) · [TestUSD](https://testnet.bscscan.com/address/0xe8b31a4CfEFF20Ec50CA7F0452D3b303dD640012) ([source](https://repo.sourcify.dev/97/0xe8b31a4CfEFF20Ec50CA7F0452D3b303dD640012)) |
+| Each judging criterion, mapped to evidence | [`JUDGING.md`](JUDGING.md) |
+
+The five desks and their books are constructed for the demo, not taken from real desks; the rounds, transactions and decryptions are real, on BSC testnet.
+
 The headline figures are not slideware: round 0's totals are publicly decryptable on chain 97, with Zama KMS signatures. Anyone can decrypt them with `npx tsx scripts/verify-live.ts`, or with **Verify → Read the public results** on the site.
 
 ## Who this is for

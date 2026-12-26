@@ -82,7 +82,7 @@ describe("exact copy", () => {
   it("banner says the data is live", () => {
     render(<PreviewBanner />);
     expect(screen.getByText(
-      "Live on BNB Chain testnet (97). Both demo rounds ran on chain on 21 Dec 2026: phases are read from the contract, every transaction links to BscScan, and every decryption here is a real request.",
+      "Live on BNB Chain testnet (97). The five desks and their books are constructed for this demo; both rounds really ran on chain on 21 Dec 2026: phases are read from the contract, every transaction links to BscScan, and every decryption here is a real request.",
     )).toBeInTheDocument();
   });
   it("explainer", () => {
