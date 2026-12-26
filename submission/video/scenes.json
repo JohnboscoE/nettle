@@ -1,0 +1,62 @@
+[
+ {
+  "id": "01-problem",
+  "visual": "intro",
+  "say": "Trading desks that deal with each other end every period owing in both directions. Settle each debt on a public chain, and every transfer, amount and counterparty lands on the block explorer. A rival who reads your book knows whom you owe, how much, and whether you're short of cash. That's everything they need to trade against you.",
+  "cap": "Trading desks that deal with each other end every period owing in both directions.|Settle each debt on a public chain, and every transfer, amount and counterparty lands on the block explorer.|A rival who reads your book knows whom you owe, how much, and whether you're short of cash.|That's everything they need to trade against you."
+ },
+ {
+  "id": "02-hero",
+  "visual": "hero",
+  "say": "Nettle settles those debts without publishing them. In this round, five desks owed each other four point two million dollars. Nettle settled it on BNB Chain testnet by moving one hundred and eighty thousand, four point three percent of gross. No desk, observer or block explorer learned who owed whom.",
+  "cap": "Nettle settles those debts without publishing them.|In this round, five desks owed each other $4.2 million.|Nettle settled it on BNB Chain testnet by moving $180,000: 4.3% of gross.|No desk, observer or block explorer learned who owed whom."
+ },
+ {
+  "id": "03-how",
+  "visual": "how",
+  "say": "Each desk submits its debts encrypted with Zama's fully homomorphic encryption. Both sides report every debt, and the contract compares them without decrypting. If any pair disagrees, the round fails and nothing moves. If all agree, the contract computes each desk's net on ciphertext. Every desk pays in once and is paid out once, in a confidential token, so even the transfers don't show who owed.",
+  "cap": "Each desk submits its debts encrypted with Zama's fully homomorphic encryption.|Both sides report every debt, and the contract compares them without decrypting.|If any pair disagrees, the round fails and nothing moves.|If all agree, the contract computes each desk's net on ciphertext.|Every desk pays in once and is paid out once, in a confidential token,|so even the transfers don't show who owed."
+ },
+ {
+  "id": "04-rounds",
+  "visual": "rounds",
+  "say": "These rounds are live on BNB Chain testnet. Round zero settled. In round one, desk C entered one debt a single millionth of a dollar off. Reconciliation failed on chain, and no net was computed or moved.",
+  "cap": "These rounds are live on BNB Chain testnet. Round 0 settled.|In round 1, desk C entered one debt a single millionth of a dollar off.|Reconciliation failed on chain, and no net was computed or moved."
+ },
+ {
+  "id": "05-desk-a",
+  "visual": "deskA",
+  "say": "Switch to desk A. With desk A's key, Zama's relayer decrypts its net: it owes eighty thousand dollars. Ask for desk B's net with the same key, and it's refused. These demo keys are public on purpose. What protects each net is the access list on chain, not a secret key.",
+  "cap": "Switch to desk A. With desk A's key, Zama's relayer decrypts its net: it owes $80,000.|Ask for desk B's net with the same key, and it's refused.|These demo keys are public on purpose.|What protects each net is the access list on chain, not a secret key."
+ },
+ {
+  "id": "06-desk-b",
+  "visual": "deskB",
+  "say": "In the failed round, desk B sees which of its own pairs disagreed, B to C, and nothing about anyone else's.",
+  "cap": "In the failed round, desk B sees which of its own pairs disagreed, B→C,|and nothing about anyone else's."
+ },
+ {
+  "id": "07-public",
+  "visual": "verify",
+  "say": "With no wallet at all, anyone can read the public results: four point two million gross and one hundred and eighty thousand moved, decrypted with signatures from Zama's key management service.",
+  "cap": "With no wallet at all, anyone can read the public results:|$4.2 million gross and $180,000 moved,|decrypted with signatures from Zama's key management service."
+ },
+ {
+  "id": "08-attacker",
+  "visual": "privacy",
+  "say": "Nettle is built against that rival watching the chain. Even gas gives nothing away: paying in cost five hundred and forty-two thousand gas whether a desk owed or was owed. Every attack, and what it gets, is listed with its evidence.",
+  "cap": "Nettle is built against that rival watching the chain.|Even gas gives nothing away: paying in cost 542,535 gas whether a desk owed or was owed.|Every attack, and what it gets, is listed with its evidence."
+ },
+ {
+  "id": "09-audit",
+  "visual": "audit",
+  "say": "You don't have to trust this page. The audit reads the access list events live from B S C testnet: seventy decrypt grants, all to the five desks, and zero to outsiders.",
+  "cap": "You don't have to trust this page.|The audit reads the access-list events live from BSC testnet:|70 decrypt grants, all to the five desks, and zero to outsiders."
+ },
+ {
+  "id": "10-close",
+  "visual": "outro",
+  "say": "Without encryption, netting would publish the very graph it exists to protect. Nettle: confidential netting for trading desks, on BNB Chain with Zama. Every transaction is linked from the read me. Try it yourself at the link on screen.",
+  "cap": "Without encryption, netting would publish the very graph it exists to protect.|Nettle: confidential netting for trading desks, on BNB Chain with Zama.|Every transaction is linked from the README. Try it yourself at the link on screen."
+ }
+]

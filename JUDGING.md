@@ -41,7 +41,9 @@ The five criteria, the question the hackathon asks for each, and where Nettle an
 
 - On chain 97 (2026-12-21): round 0 Settled after 38 transactions, round 1 Failed at reconciliation after 22 (`deployments/97.json`). Re-check read-only: `npx tsx scripts/verify-live.ts`. Gas per function: [`docs/costs.md`](docs/costs.md).
 
-**Still open:** no recorded video yet. The refund and unwind paths are covered by the tests, but were not run on chain 97.
+**Video:** recorded from the live site (2:54); script and timings in [`submission/video-script.md`](submission/video-script.md).
+
+**Still open:** the refund and unwind paths are covered by the tests, but were not run on chain 97.
 
 ## 4. User experience
 
@@ -51,7 +53,7 @@ The five criteria, the question the hackathon asks for each, and where Nettle an
 - Measured numbers on the README's first screen, and the audit in the browser.
 - End-to-end check of the deployed site with screenshots of each verified state: `node scripts/screenshots.mjs` (9 checks; last run in [`docs/shots/`](docs/shots/README.md)).
 
-**Still open:** no recorded walkthrough video; no usability testing with real desks. The first decryption loads about 5 MB of WASM.
+**Still open:** no usability testing with real desks. The first decryption loads about 5 MB of WASM.
 
 ## 5. Mainnet readiness
 

@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>outro</title>
+<style>
+@font-face { font-family: Geist; src: url(../../web/node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: GeistMono; src: url(../../web/node_modules/@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+:root { --bg:#05070d; --fg:#e6ebf5; --muted:#8b95a8; --hair:rgba(255,255,255,.08); --gross:#f5b14c; --net:#5eead4; }
+html,body { margin:0; height:100%; background:var(--bg); color:var(--fg); font-family:Geist,system-ui,sans-serif; -webkit-font-smoothing:antialiased; overflow:hidden; }
+body { background: radial-gradient(60rem 36rem at 50% 0%, rgba(94,234,212,.09), transparent 70%), var(--bg); display:flex; align-items:center; justify-content:center; }
+.c { text-align:center; }
+.f { opacity:0; transform:translateY(10px); transition: all .9s ease; }
+.f.on { opacity:1; transform:none; }
+h1 { font-size:88px; font-weight:650; letter-spacing:-.03em; margin:0; }
+.tag { font-size:22px; color:var(--muted); margin-top:8px; }
+.chips { display:flex; gap:14px; justify-content:center; margin-top:40px; }
+.chip { border:1px solid var(--hair); background:#0a0e18; border-radius:999px; padding:10px 18px; font-family:GeistMono,monospace; font-size:15px; }
+.chip .g { color:var(--gross); } .chip .n { color:var(--net); }
+.url { margin-top:44px; font-family:GeistMono,monospace; font-size:30px; color:var(--net); }
+.small { margin-top:14px; font-size:14px; color:#5b6476; font-family:GeistMono,monospace; }
+</style></head>
+<body><div class="c">
+  <h1 class="f">Nettle</h1>
+  <div class="tag f">Confidential multilateral netting · BNB Chain testnet · Zama fhEVM</div>
+  <div class="chips f">
+    <div class="chip"><span class="g">$4.2M</span> owed → <span class="n">$180k</span> moved</div>
+    <div class="chip">who owed whom: <span class="n">encrypted</span></div>
+    <div class="chip">decrypt grants to outsiders: <span class="n">0</span></div>
+  </div>
+  <div class="url f">nettle-orpin.vercel.app</div>
+  <div class="small f">Every transaction is linked on BscScan from the README · BNB Privacy Hackathon · Zama track</div>
+</div>
+<script>
+window.play = (D) => { [...document.querySelectorAll(".f")].forEach((e, i) => setTimeout(() => e.classList.add("on"), (0.03 + i * 0.09) * D * 1000)); };
+</script>
+</body></html>

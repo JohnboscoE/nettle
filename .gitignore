@@ -6,3 +6,13 @@ broadcast/*/31337/
 .env
 reference/
 .claude/worktrees/
+
+# video pipeline outputs
+submission/video/models/
+submission/video/kenv/
+submission/video/vo/
+submission/video/clips/
+submission/video/build/
+submission/video/check/
+submission/video/*.wav
+submission/video/*.mp4
